@@ -438,6 +438,103 @@ object Agents {
             RiskStats(vol, mdd1y, mddAll, var95, sharpe)
     }
 
+    // ------------------------------------------------------------------ 🎩 巴菲特・首席顧問
+    /**
+     * 依巴菲特公開的價值投資原則（高 ROE、穩定獲利、低負債、現金流扎實、合理價格、安全邊際）
+     * 以固定規則評分。這是規則化的分析，並非巴菲特本人的意見；分數不參與投資組長的加權，僅供參考。
+     */
+    fun buffett(years: List<FundYear>, bars: List<Bar>, price: Double): AgentReport {
+        if (years.isEmpty()) {
+            return noData(Role.BUFFETT, "沒有財報資料（ETF、指數或資料缺漏時常見），無法用價值投資標準衡量企業品質。")
+        }
+        val last = years.last()
+        val f = ArrayList<String>()
+        var qEarned = 0.0
+        var qPossible = 0.0
+        fun q(pts: Double, max: Double) { qEarned += pts; qPossible += max }
+
+        // 1. ROE（25）：好生意不需要太多資本就能賺錢
+        val roe = if (last.netIncome != null && last.equity != null && last.equity > 0) last.netIncome / last.equity else null
+        if (roe != null) {
+            q(when { roe >= 0.15 -> 25.0; roe >= 0.10 -> 15.0; roe >= 0.05 -> 7.0; else -> 0.0 }, 25.0)
+            f.add("ROE ${pctS(roe)}" + when { roe >= 0.15 -> "：達到 15% 的優質門檻，資本運用效率高"; roe >= 0.10 -> "：尚可，但未達優質門檻 15%"; else -> "：偏低，不像有護城河的好生意" })
+        }
+        // 2. 獲利穩定（20）：近幾年都要賺錢
+        val ni = years.mapNotNull { it.netIncome }
+        if (ni.size >= 2) {
+            val positive = ni.count { it > 0 }
+            q(20.0 * positive / ni.size, 20.0)
+            f.add("近 ${ni.size} 個年度中有 $positive 年獲利為正" + if (positive == ni.size) "：獲利穩定、可預測性高" else "：有虧損年度，獲利不夠穩定")
+        }
+        // 3. 淨利率（15）：定價能力的代理指標
+        val margin = if (last.netIncome != null && last.revenue != null && last.revenue > 0) last.netIncome / last.revenue else null
+        if (margin != null) {
+            q(when { margin >= 0.15 -> 15.0; margin >= 0.08 -> 9.0; margin > 0.0 -> 4.0; else -> 0.0 }, 15.0)
+            f.add("淨利率 ${pctS(margin)}" + when { margin >= 0.15 -> "：利潤厚，代表有一定的定價能力或成本優勢"; margin >= 0.08 -> "：尚可"; else -> "：利潤薄，競爭可能激烈" })
+        }
+        // 4. 負債（15）：不靠槓桿也能賺錢
+        val de = if (last.debt != null && last.equity != null && last.equity > 0) last.debt / last.equity else null
+        if (de != null) {
+            q(when { de < 0.5 -> 15.0; de < 1.0 -> 10.0; de < 2.0 -> 4.0; else -> 0.0 }, 15.0)
+            f.add("負債／股東權益 ${f2(de)} 倍" + when { de < 0.5 -> "：財務保守，能撐過景氣寒冬"; de < 1.0 -> "：負債適中"; else -> "：負債偏高，我偏好不依賴借錢的公司（金融業屬常態）" })
+        }
+        // 5. 盈餘品質（25）：帳面獲利要有現金流支持
+        if (last.fcf != null) {
+            val cash = when {
+                last.fcf <= 0 -> 0.0
+                last.netIncome != null && last.netIncome > 0 && last.fcf >= last.netIncome * 0.8 -> 25.0
+                else -> 12.0
+            }
+            q(cash, 25.0)
+            f.add(
+                if (last.fcf <= 0) "自由現金流為負（${bil(last.fcf)}）：賺的是帳面利潤、不是現金，需要小心"
+                else if (cash >= 25.0) "自由現金流 ${bil(last.fcf)}，達淨利的 80% 以上：盈餘品質扎實"
+                else "自由現金流為正（${bil(last.fcf)}），但低於淨利的 80%"
+            )
+        }
+        val quality = if (qPossible >= 40.0) clamp(qEarned / qPossible * 100.0, 0.0, 100.0) else null
+
+        // 6. 價格（估值）：用本益比與盈餘殖利率衡量，並看市場先生今天報什麼價
+        val pe = if (last.eps != null && last.eps > 0 && price > 0) price / last.eps else null
+        val valuation: Double? = pe?.let { when { it < 12 -> 100.0; it < 18 -> 80.0; it < 25 -> 50.0; it < 35 -> 25.0; else -> 5.0 } }
+        if (pe != null) {
+            f.add("本益比 ${f2(pe)} 倍（盈餘殖利率 ${pctS(1.0 / pe)}）" + when { pe < 12 -> "：價格便宜，有安全邊際"; pe < 18 -> "：價格合理"; pe < 25 -> "：價格偏高，安全邊際不足"; else -> "：價格昂貴，好公司也可能是壞投資" })
+        } else f.add("沒有可用的正值 EPS，無法以本益比判斷價格是否合理")
+        if (bars.size >= 120) {
+            val win = bars.takeLast(252)
+            val hi = win.maxOf { it.close }
+            val fromHigh = price / hi - 1.0
+            f.add(
+                "現價距近 1 年高點 ${pctS(fromHigh)}" +
+                    when { fromHigh <= -0.25 -> "：市場先生正在悲觀報價，好公司值得留意"; fromHigh >= -0.05 -> "：接近高點，市場情緒偏熱，不必急著追"; else -> "" }
+            )
+        }
+
+        val metrics = listOf(
+            Metric("企業品質分數", quality?.let { f2(it) } ?: "—"),
+            Metric("價格（估值）分數", valuation?.let { f2(it) } ?: "—"),
+            Metric("ROE", pctS(roe)),
+            Metric("淨利率", pctS(margin)),
+            Metric("負債／股東權益", if (de != null) f2(de) else "—"),
+            Metric("本益比", if (pe != null) f2(pe) else "—"),
+            Metric("說明", "品質（ROE、獲利穩定、淨利率、負債、現金流）佔 70%，價格佔 30%")
+        )
+        if (quality == null) {
+            return AgentReport(Role.BUFFETT, null, "資料不足", metrics, f + "可用的財報指標太少，無法評估企業品質。")
+        }
+        val score = clamp(if (valuation != null) quality * 0.7 + valuation * 0.3 else quality, 0.0, 100.0)
+        val verdict = when {
+            quality >= 70 && valuation != null && valuation >= 70 -> "好公司、好價格：值得長期持有"
+            quality >= 70 && valuation != null -> "好公司，但價格不夠便宜：耐心等待"
+            quality >= 70 -> "企業品質優良（缺估值資料）"
+            quality >= 45 -> "普通生意：未達標準，先觀察"
+            else -> "不符合標準：寧可錯過也不勉強"
+        }
+        f.add("原則提醒：用合理的價格買進優秀的公司，勝過用便宜的價格買進普通的公司；只買看得懂、能長期持有的生意。")
+        f.add("以上是依價值投資原則由程式計算的規則化評分，並非巴菲特本人意見，也不影響投資組長的評級與權重。")
+        return AgentReport(Role.BUFFETT, score, verdict, metrics, f)
+    }
+
     // ------------------------------------------------------------------ 🧠 投資組長
     /** 依「持有期間 × 風險承受度」計算各分析師權重（缺資料者排除後重新正規化）。 */
     fun weights(settings: TeamSettings, agents: Map<Role, AgentReport>): Map<Role, Double> {

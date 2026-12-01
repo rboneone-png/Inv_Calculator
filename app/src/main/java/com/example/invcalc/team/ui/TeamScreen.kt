@@ -580,7 +580,7 @@ private fun StockDetailScreen(rank: Int, b: StockBundle, aiTick: Int, onBack: ()
             color = ratingColor(a.lead.rating)
         )
         LeadSection(a)
-        a.agents().forEach { AgentSection(a.symbol, it) }
+        a.reports().forEach { AgentSection(a.symbol, it) }
         AiSection(a)
         ChartsSection(a.symbol, b.charts)
         Text(ReportBuilder.DISCLAIMER, style = MaterialTheme.typography.bodySmall)

@@ -5,7 +5,8 @@ enum class Role(val label: String, val emoji: String) {
     FUND("財報分析師", "🧾"),
     MARKET("市場趨勢分析師", "🌐"),
     RISK("風險分析師", "🛡️"),
-    LEAD("投資組長", "🧠")
+    LEAD("投資組長", "🧠"),
+    BUFFETT("巴菲特・首席顧問", "🎩")
 }
 
 /** 持有期間：決定四位分析師的基本權重與參考價位的回看天數。 */
@@ -90,11 +91,15 @@ class StockAnalysis(
     val market: AgentReport,
     val risk: AgentReport,
     val lead: LeadResult,
+    val advisor: AgentReport,
     var aiText: String? = null,
     var aiError: String? = null
 ) {
     val displayName: String get() = name.ifBlank { symbol }
     fun agents(): List<AgentReport> = listOf(tech, fund, market, risk)
+
+    /** 顯示用：四位分析師＋首席顧問（首席顧問不參與組長加權）。 */
+    fun reports(): List<AgentReport> = agents() + advisor
 }
 
 class Candle(val open: Double, val high: Double, val low: Double, val close: Double)

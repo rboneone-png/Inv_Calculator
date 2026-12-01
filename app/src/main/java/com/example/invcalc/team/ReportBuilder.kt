@@ -26,7 +26,7 @@ object ReportBuilder {
             "支撐 ${f2(a.lead.support)}、壓力 ${f2(a.lead.resistance)}、停損 ${f2(a.lead.stopLoss)}" +
             (a.lead.rewardRisk?.let { "、風險報酬比 ${f2(it)}" } ?: ""))
         a.lead.findings.forEach { sb.appendLine("- $it") }
-        for (ag in a.agents()) {
+        for (ag in a.reports()) {
             sb.appendLine()
             sb.appendLine("【${ag.role.label}】分數 ${scoreText(ag)}/100（${ag.verdict}）")
             ag.metrics.forEach { sb.appendLine("- ${it.name}：${it.value}") }
@@ -85,7 +85,7 @@ object ReportBuilder {
             sb.appendLine()
             sb.appendLine("### 🧠 投資組長")
             a.lead.findings.forEach { sb.appendLine("- $it") }
-            for (ag in a.agents()) {
+            for (ag in a.reports()) {
                 sb.appendLine()
                 sb.appendLine("### ${ag.role.emoji} ${ag.role.label}　${scoreText(ag)}/100（${ag.verdict}）")
                 if (ag.metrics.isNotEmpty()) {
@@ -174,7 +174,7 @@ object ReportBuilder {
                 "參考價位：支撐 ${f2(a.lead.support)}／壓力 ${f2(a.lead.resistance)}／停損 ${f2(a.lead.stopLoss)}" +
                 (a.lead.rewardRisk?.let { "（風險報酬比 ${f2(it)}）" } ?: "") + "</p>")
             sb.append("<div class=\"card\"><h3>🧠 投資組長</h3><ul>" + a.lead.findings.joinToString("") { "<li>${esc(it)}</li>" } + "</ul></div>")
-            for (ag in a.agents()) {
+            for (ag in a.reports()) {
                 sb.append("<div class=\"card\"><h3>${ag.role.emoji} ${esc(ag.role.label)}　${scoreText(ag)}/100（${esc(ag.verdict)}）</h3>")
                 if (ag.metrics.isNotEmpty()) {
                     sb.append("<table><tr><th>指標</th><th>數值</th></tr>")
