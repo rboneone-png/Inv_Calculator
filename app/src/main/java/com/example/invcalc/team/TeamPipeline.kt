@@ -26,9 +26,10 @@ object TeamPipeline {
         val (risk, riskStats) = Agents.risk(bars, settings.rfPct)
         val agents = mapOf(Role.TECH to tech, Role.FUND to fund, Role.MARKET to market, Role.RISK to risk)
         val lead = Agents.lead(price, bars, ts, agents, riskStats, settings)
+        val advisor = Agents.buffett(years, bars, price)
         val analysis = StockAnalysis(
             stock.symbol, stock.name, price, bars.last().epochDay,
-            tech, fund, market, risk, lead
+            tech, fund, market, risk, lead, advisor
         )
         return StockBundle(analysis, buildCharts(bars, ts, indexBars, indexName, years))
     }

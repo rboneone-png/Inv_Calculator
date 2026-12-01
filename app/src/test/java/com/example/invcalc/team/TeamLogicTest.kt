@@ -446,4 +446,27 @@ class TeamLogicTest {
         assertEquals("報告 2026-11-27", Recipients.subject("報告 {日期}", "2026-11-27", "預設"))
         assertEquals("預設 2026-11-27", Recipients.subject("", "2026-11-27", "預設 {日期}"))
     }
+
+    @Test
+    fun buffettScoresQualityAndPrice() {
+        val bars = trendBars(300, 100.0, 0.0005)
+        val great = listOf(
+            FundYear(100, 800e8, 150e8, 600e8, 100e8, 140e8, 6.0),
+            FundYear(465, 1000e8, 250e8, 1000e8, 150e8, 240e8, 10.0)
+        )
+        val cheap = Agents.buffett(great, bars, 90.0) // PE 9
+        assertEquals(Role.BUFFETT, cheap.role)
+        assertTrue(cheap.score!! > 85)
+        assertTrue(cheap.verdict.contains("好價格"))
+        val dear = Agents.buffett(great, bars, 400.0) // PE 40：好公司但太貴
+        assertTrue(dear.score!! < cheap.score!!)
+        assertTrue(dear.verdict.contains("價格不夠便宜"))
+        val bad = Agents.buffett(
+            listOf(FundYear(100, 1000e8, -50e8, 200e8, 800e8, -30e8, -1.0), FundYear(465, 700e8, -120e8, 80e8, 900e8, -60e8, -3.0)),
+            bars, 20.0
+        )
+        assertTrue(bad.score!! < 30)
+        assertTrue(bad.verdict.contains("不符合"))
+        assertNull(Agents.buffett(emptyList(), bars, 100.0).score)
+    }
 }
