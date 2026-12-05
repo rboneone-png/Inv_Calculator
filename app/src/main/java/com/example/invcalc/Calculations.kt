@@ -89,9 +89,9 @@ object Calculations {
         return GridResult(step, perGrid, levels, levels.sumOf { it.profit }, rates.min(), rates.max())
     }
 
-    /** 四捨五入到小數點後一位（HALF_UP），並加上千分位。 */
-    fun round1(v: Double): String =
-        java.text.DecimalFormat("#,##0.0", java.text.DecimalFormatSymbols(java.util.Locale.US)).apply {
+    /** 四捨五入到整數（HALF_UP），並加上千分位。 */
+    fun roundInt(v: Double): String =
+        if (!v.isFinite()) "—" else java.text.DecimalFormat("#,##0", java.text.DecimalFormatSymbols(java.util.Locale.US)).apply {
             roundingMode = java.math.RoundingMode.HALF_UP
         }.format(java.math.BigDecimal(v.toString()))
 }

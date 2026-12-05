@@ -54,11 +54,11 @@ class CalculationsTest {
     }
 
     @Test
-    fun round1_halfUp() {
-        assertEquals("0.3", Calculations.round1(0.25))
-        assertEquals("1.2", Calculations.round1(1.24))
-        assertEquals("1.3", Calculations.round1(1.25))
-        assertEquals("1,234.6", Calculations.round1(1234.55))
-        assertEquals("0.0", Calculations.round1(0.04))
+    fun roundInt_halfUp() {
+        assertEquals("1", Calculations.roundInt(0.5))
+        assertEquals("1", Calculations.roundInt(1.49))
+        assertEquals("2", Calculations.roundInt(1.5))
+        assertEquals("1,235", Calculations.roundInt(1234.5))
+        assertEquals("0", Calculations.roundInt(0.4))
     }
 }
