@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.14",
+            listOf("網格：只有「每格價差」「每格資金」四捨五入到整數；買進數量與單格獲利恢復原本的顯示（兩位小數）")
+        ),
+        Entry(
             "1.2.13",
             listOf(
                 "網格：買進數量與單格獲利改為四捨五入到整數",

@@ -364,8 +364,8 @@ fun GridScreen() {
             val r = Calculations.grid(u, l, g, c)
             ResultCard(
                 listOf(
-                    "每格價差" to money(r.step),
-                    "每格資金" to money(r.perGridCapital),
+                    "每格價差" to moneyInt(r.step),
+                    "每格資金" to moneyInt(r.perGridCapital),
                     "單格報酬率（每完成一次買賣）" to
                         "${pct(r.minRatePct)} ～ ${pct(r.maxRatePct)}",
                     "價格由下限漲到上限的總獲利" to money(r.totalProfit)
@@ -383,8 +383,8 @@ fun GridScreen() {
                         Row {
                             Text(money(lv.buyPrice), Modifier.weight(1f))
                             Text(money(lv.sellPrice), Modifier.weight(1f))
-                            Text(Calculations.roundInt(lv.quantity), Modifier.weight(1f))
-                            Text(Calculations.roundInt(lv.profit), Modifier.weight(1f))
+                            Text(String.format(Locale.US, "%.2f", lv.quantity), Modifier.weight(1f))
+                            Text(money(lv.profit), Modifier.weight(1f))
                         }
                     }
                 }
