@@ -364,7 +364,7 @@ fun GridScreen() {
             val r = Calculations.grid(u, l, g, c)
             ResultCard(
                 listOf(
-                    "每格價差" to moneyInt(r.step),
+                    "每格價差" to money(r.step),
                     "每格資金" to moneyInt(r.perGridCapital),
                     "單格報酬率（每完成一次買賣）" to
                         "${pct(r.minRatePct)} ～ ${pct(r.maxRatePct)}",
