@@ -223,7 +223,7 @@ fun ReturnScreen() {
             if (a == null || b == null || y == null || a <= 0 || b < 0 || y <= 0) null
             else Calculations.returnRate(a, b, y).let {
                 listOf(
-                    "損益金額" to money(it.profit),
+                    "損益金額" to moneyInt(it.profit),
                     "總報酬率" to pct(it.totalReturnPct),
                     "年化報酬率 (CAGR)" to pct(it.cagrPct)
                 )

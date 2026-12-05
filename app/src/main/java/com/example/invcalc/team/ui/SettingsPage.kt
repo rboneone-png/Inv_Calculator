@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.17",
+            listOf("報酬率：「損益金額」四捨五入到整數")
+        ),
+        Entry(
             "1.2.16",
             listOf("網格：「每格價差」改為顯示到小數點後兩位")
         ),
