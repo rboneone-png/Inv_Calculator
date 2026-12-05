@@ -368,7 +368,7 @@ fun GridScreen() {
                     "每格資金" to moneyInt(r.perGridCapital),
                     "單格報酬率（每完成一次買賣）" to
                         "${pct(r.minRatePct)} ～ ${pct(r.maxRatePct)}",
-                    "價格由下限漲到上限的總獲利" to money(r.totalProfit)
+                    "價格由下限漲到上限的總獲利" to moneyInt(r.totalProfit)
                 )
             )
             Card(Modifier.fillMaxWidth()) {
