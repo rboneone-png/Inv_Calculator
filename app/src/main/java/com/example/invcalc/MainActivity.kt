@@ -383,8 +383,8 @@ fun GridScreen() {
                         Row {
                             Text(money(lv.buyPrice), Modifier.weight(1f))
                             Text(money(lv.sellPrice), Modifier.weight(1f))
-                            Text(String.format(Locale.US, "%.2f", lv.quantity), Modifier.weight(1f))
-                            Text(money(lv.profit), Modifier.weight(1f))
+                            Text(Calculations.roundInt(lv.quantity), Modifier.weight(1f))
+                            Text(Calculations.roundInt(lv.profit), Modifier.weight(1f))
                         }
                     }
                 }

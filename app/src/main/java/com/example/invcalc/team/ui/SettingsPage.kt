@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.18",
+            listOf("網格：明細的「買進數量」與「單格獲利」四捨五入到整數")
+        ),
+        Entry(
             "1.2.17",
             listOf("報酬率：「損益金額」四捨五入到整數")
         ),
