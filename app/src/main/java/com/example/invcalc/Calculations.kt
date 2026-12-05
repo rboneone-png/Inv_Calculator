@@ -74,7 +74,7 @@ object Calculations {
     )
 
     /**
-     * 蛛網（網格）投資：價格區間 [lower, upper] 等分成 grids 格，
+     * 網格投資：價格區間 [lower, upper] 等分成 grids 格，
      * 資金平均分配，每格在該格下緣買進、上緣賣出。
      */
     fun grid(upper: Double, lower: Double, grids: Int, capital: Double): GridResult {
@@ -88,4 +88,10 @@ object Calculations {
         val rates = levels.map { it.profit / perGrid * 100 }
         return GridResult(step, perGrid, levels, levels.sumOf { it.profit }, rates.min(), rates.max())
     }
+
+    /** 四捨五入到小數點後一位（HALF_UP），並加上千分位。 */
+    fun round1(v: Double): String =
+        java.text.DecimalFormat("#,##0.0", java.text.DecimalFormatSymbols(java.util.Locale.US)).apply {
+            roundingMode = java.math.RoundingMode.HALF_UP
+        }.format(java.math.BigDecimal(v.toString()))
 }

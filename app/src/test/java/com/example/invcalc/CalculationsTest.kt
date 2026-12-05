@@ -52,4 +52,13 @@ class CalculationsTest {
         assertEquals(50.0, r.levels[0].profit, 0.0001)
         assertEquals(186.55, r.totalProfit, 0.01)
     }
+
+    @Test
+    fun round1_halfUp() {
+        assertEquals("0.3", Calculations.round1(0.25))
+        assertEquals("1.2", Calculations.round1(1.24))
+        assertEquals("1.3", Calculations.round1(1.25))
+        assertEquals("1,234.6", Calculations.round1(1234.55))
+        assertEquals("0.0", Calculations.round1(0.04))
+    }
 }

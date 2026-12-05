@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("複利", "定期定額", "報酬率", "貸款", "蛛網", "股票分析", "AI 分析團隊", "QQQI")
+private val tabs = listOf("複利", "定期定額", "報酬率", "貸款", "網格", "股票分析", "AI 分析團隊", "QQQI")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -341,7 +341,7 @@ fun GridScreen() {
     var capital by rememberSaveable { mutableStateOf("100000") }
     ScreenColumn {
         Text(
-            "蛛網（網格）投資：把價格區間切成多格，每跌一格買進、漲一格賣出，賺取區間震盪的價差。",
+            "網格投資：把價格區間切成多格，每跌一格買進、漲一格賣出，賺取區間震盪的價差。",
             style = MaterialTheme.typography.bodyMedium
         )
         NumField("價格上限", upper) { upper = it }
@@ -381,8 +381,8 @@ fun GridScreen() {
                         Row {
                             Text(money(lv.buyPrice), Modifier.weight(1f))
                             Text(money(lv.sellPrice), Modifier.weight(1f))
-                            Text(String.format(Locale.US, "%.2f", lv.quantity), Modifier.weight(1f))
-                            Text(money(lv.profit), Modifier.weight(1f))
+                            Text(Calculations.round1(lv.quantity), Modifier.weight(1f))
+                            Text(Calculations.round1(lv.profit), Modifier.weight(1f))
                         }
                     }
                 }
