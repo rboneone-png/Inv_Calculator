@@ -157,6 +157,8 @@ internal fun ResultCard(lines: List<Pair<String, String>>?) {
 }
 
 internal fun money(v: Double) = String.format(Locale.US, "%,.2f", v)
+/** 金額顯示為整數（四捨五入）。 */
+internal fun moneyInt(v: Double) = Calculations.roundInt(v)
 internal fun pct(v: Double) = String.format(Locale.US, "%.2f%%", v)
 internal fun String.num(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }
 
@@ -176,7 +178,7 @@ fun CompoundScreen() {
         ResultCard(
             if (p == null || r == null || y == null || n == null || n <= 0 || y < 0) null
             else Calculations.compound(p, r, y, n).let {
-                listOf("期末金額" to money(it.futureValue), "利息收益" to money(it.totalInterest))
+                listOf("期末金額" to moneyInt(it.futureValue), "利息收益" to moneyInt(it.totalInterest))
             }
         )
     }
@@ -198,9 +200,9 @@ fun DcaScreen() {
             if (a == null || m == null || r == null || y == null || y < 0) null
             else Calculations.dca(a, m, r, y).let {
                 listOf(
-                    "期末資產" to money(it.futureValue),
-                    "總投入本金" to money(it.totalInvested),
-                    "投資獲利" to money(it.gain)
+                    "期末資產" to moneyInt(it.futureValue),
+                    "總投入本金" to moneyInt(it.totalInvested),
+                    "投資獲利" to moneyInt(it.gain)
                 )
             }
         )
@@ -323,10 +325,10 @@ fun LoanScreen() {
         if (result != null && a != null && r != null && n != null && k != null) {
             ResultCard(
                 listOf(
-                    "還款總額" to money(result.totalPayment),
-                    "利息總額" to money(result.totalInterest),
+                    "還款總額" to moneyInt(result.totalPayment),
+                    "利息總額" to moneyInt(result.totalInterest),
                     "剩餘期數" to "${n - k} 期",
-                    "剩餘本金" to money(Calculations.remainingBalance(a, r, n, k).coerceAtLeast(0.0))
+                    "剩餘本金" to moneyInt(Calculations.remainingBalance(a, r, n, k).coerceAtLeast(0.0))
                 )
             )
         }
@@ -381,8 +383,8 @@ fun GridScreen() {
                         Row {
                             Text(money(lv.buyPrice), Modifier.weight(1f))
                             Text(money(lv.sellPrice), Modifier.weight(1f))
-                            Text(Calculations.round1(lv.quantity), Modifier.weight(1f))
-                            Text(Calculations.round1(lv.profit), Modifier.weight(1f))
+                            Text(Calculations.roundInt(lv.quantity), Modifier.weight(1f))
+                            Text(Calculations.roundInt(lv.profit), Modifier.weight(1f))
                         }
                     }
                 }
