@@ -57,6 +57,7 @@ import com.example.invcalc.stock.Resample
 import com.example.invcalc.stock.Stock
 import com.example.invcalc.stock.StockCache
 import com.example.invcalc.stock.StockStore
+import com.example.invcalc.stock.Trend
 import com.example.invcalc.stock.TwNames
 import com.example.invcalc.stock.SymbolUtil
 import com.example.invcalc.stock.YahooApi
@@ -447,6 +448,9 @@ private fun StockDetail(stock: Stock, onBack: () -> Unit) {
                 TreynorSection(stock, s.bars)
                 CapeSection(stock, s.bars)
                 ProphetSection(s.bars)
+                MovingAverageSection(s.bars)
+                MomentumSection(s.bars)
+                TrendLineSection(s.bars)
                 Text("以上分析僅供參考，不構成投資建議。", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -776,6 +780,184 @@ private fun CapeSection(stock: Stock, bars: List<Bar>) {
                     ),
                     initialVisible = 120
                 )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 8. 動態線（移動平均線）
+
+@Composable
+private fun MovingAverageSection(bars: List<Bar>) {
+    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
+    var sText by rememberSaveable { mutableStateOf("5") }
+    var mText by rememberSaveable { mutableStateOf("20") }
+    var lText by rememberSaveable { mutableStateOf("60") }
+    val period = Period.values()[periodIdx]
+    val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
+    val s = sText.toIntOrNull()
+    val m = mText.toIntOrNull()
+    val l = lText.toIntOrNull()
+    val ok = s != null && m != null && l != null && s in 2..500 && m in 2..500 && l in 2..500 && s < m && m < l
+
+    SectionCard("8. 動態線（移動平均線）") {
+        PeriodChips(periodIdx) { periodIdx = it }
+        NumField("短期均線根數（預設 5）", sText) { sText = it.filter(Char::isDigit) }
+        NumField("中期均線根數（預設 20）", mText) { mText = it.filter(Char::isDigit) }
+        NumField("長期均線根數（預設 60）", lText) { lText = it.filter(Char::isDigit) }
+        OutlinedButton(onClick = { sText = "5"; mText = "20"; lText = "60" }) { Text("還原預設值（5、20、60）") }
+        if (!ok) {
+            Text("參數無效：三個根數需為 2–500 的整數，且 短期 < 中期 < 長期。", color = MaterialTheme.colorScheme.error)
+        } else if (data.size < l!!) {
+            Text("資料不足：${period.label}至少需要 $l 根 K 棒。")
+        } else {
+            val close = data.map { it.close }
+            val ma1 = remember(data, s) { Trend.sma(close, s!!) }
+            val ma2 = remember(data, m) { Trend.sma(close, m!!) }
+            val ma3 = remember(data, l) { Trend.sma(close, l) }
+            val i = close.lastIndex
+            val c = close[i]
+            val align = when {
+                c > ma1[i] && ma1[i] > ma2[i] && ma2[i] > ma3[i] -> "多頭排列（價格 > 短 > 中 > 長），趨勢向上"
+                c < ma1[i] && ma1[i] < ma2[i] && ma2[i] < ma3[i] -> "空頭排列（價格 < 短 < 中 < 長），趨勢向下"
+                else -> "均線糾結／無明確排列，方向未明"
+            }
+            val cross = Trend.crosses(ma1, ma2).lastOrNull()
+            val crossText = if (cross == null) "區間內沒有短、中期均線交叉"
+            else "最近一次：${if (cross.golden) "黃金交叉（偏多）" else "死亡交叉（偏空）"}，" +
+                "${DateUtil.format(data[cross.index].epochDay)}（${i - cross.index} 根${period.label}前）"
+            Text(
+                "最新${period.label}收盤 ${f2(c)}\n" +
+                    "MA$s ${f2(ma1[i])}、MA$m ${f2(ma2[i])}、MA$l ${f2(ma3[i])}\n" +
+                    "$align\n短、中期均線交叉：$crossText",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            ZoomableLineChart(
+                labels = data.map { DateUtil.format(it.epochDay) },
+                series = listOf(
+                    ChartSeries("收盤價", cGray, close, 1.2f),
+                    ChartSeries("MA$s", cRed, ma1, 1.4f),
+                    ChartSeries("MA$m", cOrange, ma2, 1.6f),
+                    ChartSeries("MA$l", cBlue, ma3, 1.8f)
+                ),
+                initialVisible = 150
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 9. 動能線（變動率）
+
+@Composable
+private fun MomentumSection(bars: List<Bar>) {
+    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
+    var nText by rememberSaveable { mutableStateOf("12") }
+    val period = Period.values()[periodIdx]
+    val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
+    val n = nText.toIntOrNull()
+    val ok = n != null && n in 1..250
+
+    SectionCard("9. 動能線（Momentum／變動率）") {
+        PeriodChips(periodIdx) { periodIdx = it }
+        NumField("動能期數 N（預設 12，範圍 1–250）", nText) { nText = it.filter(Char::isDigit) }
+        OutlinedButton(onClick = { nText = "12" }) { Text("還原預設值（12）") }
+        if (!ok) {
+            Text("參數無效：N 需為 1–250 的整數。", color = MaterialTheme.colorScheme.error)
+        } else if (data.size <= n!! + 5) {
+            Text("資料不足：${period.label}至少需要 ${n + 6} 根 K 棒。")
+        } else {
+            val close = data.map { it.close }
+            val mom = remember(data, n) { Trend.momentum(close, n) }
+            val i = mom.lastIndex
+            val now = mom[i]
+            val prev = mom[i - 5]
+            val strength = when {
+                now > 0 && now > prev -> "動能為正且增強（上漲加速）"
+                now > 0 -> "動能為正但減弱（上漲趨緩，留意轉折）"
+                now < 0 && now < prev -> "動能為負且擴大（下跌加速）"
+                now < 0 -> "動能為負但收斂（跌勢趨緩，可能築底）"
+                else -> "動能為零（持平）"
+            }
+            Text(
+                "最新動能（近 $n 根${period.label}變動率）：${f2(now)}%\n" +
+                    "5 根${period.label}前：${f2(prev)}%\n$strength\n" +
+                    "動能線在 0 以上代表價格高於 $n 根前，穿越 0 軸常被視為趨勢轉換訊號。",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            ZoomableLineChart(
+                labels = data.map { DateUtil.format(it.epochDay) },
+                series = listOf(
+                    ChartSeries("動能 %", cBlue, mom, 1.6f),
+                    ChartSeries("0 軸", cGray, mom.map { if (it.isFinite()) 0.0 else Double.NaN }, 1.0f)
+                ),
+                initialVisible = 150
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 10. 趨勢線（線性迴歸）
+
+@Composable
+private fun TrendLineSection(bars: List<Bar>) {
+    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
+    var wText by rememberSaveable { mutableStateOf("120") }
+    val period = Period.values()[periodIdx]
+    val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
+    val w = wText.toIntOrNull()
+    val ok = w != null && w in 10..1000
+
+    SectionCard("10. 趨勢線（線性迴歸）") {
+        PeriodChips(periodIdx) { periodIdx = it }
+        NumField("取樣根數（預設 120，範圍 10–1000）", wText) { wText = it.filter(Char::isDigit) }
+        OutlinedButton(onClick = { wText = "120" }) { Text("還原預設值（120）") }
+        if (!ok) {
+            Text("參數無效：取樣根數需為 10–1000 的整數。", color = MaterialTheme.colorScheme.error)
+        } else if (data.size < w!!) {
+            Text("資料不足：${period.label}至少需要 $w 根 K 棒。")
+        } else {
+            val close = data.map { it.close }
+            val reg = remember(data, w) { Trend.linreg(close, w) }
+            if (reg == null) {
+                Text("無法計算趨勢線。")
+            } else {
+                val last = reg.fitted.last()
+                val z = if (reg.sigma > 1e-12) (close.last() - last) / reg.sigma else 0.0
+                val perBarPct = if (last != 0.0) reg.slope / last * 100.0 else 0.0
+                val dir = when {
+                    reg.slope > 0 && reg.r2 >= 0.6 -> "明確上升趨勢"
+                    reg.slope < 0 && reg.r2 >= 0.6 -> "明確下降趨勢"
+                    reg.slope > 0 -> "緩升但走勢雜亂（趨勢可信度低）"
+                    reg.slope < 0 -> "緩降但走勢雜亂（趨勢可信度低）"
+                    else -> "橫向盤整"
+                }
+                val pos = when {
+                    z > 2 -> "收盤價高於趨勢線上緣（+2σ），短線偏熱"
+                    z > 1 -> "收盤價在趨勢線之上（+1σ 以上），偏強"
+                    z < -2 -> "收盤價低於趨勢線下緣（−2σ），短線超跌"
+                    z < -1 -> "收盤價在趨勢線之下（−1σ 以下），偏弱"
+                    else -> "收盤價貼近趨勢線（±1σ 內）"
+                }
+                Text(
+                    "近 $w 根${period.label}：$dir\n" +
+                        "斜率每根約 ${f2(perBarPct)}%（${f2(reg.slope)} 元），R² = ${f2(reg.r2)}\n" +
+                        "最新收盤 ${f2(close.last())}，趨勢線 ${f2(last)}，偏離 ${f2(z)} 個標準差\n$pos",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                val n = close.size
+                fun padded(f: (Int) -> Double): List<Double> =
+                    List(n) { idx -> if (idx >= reg.start) f(idx - reg.start) else Double.NaN }
+                ZoomableLineChart(
+                    labels = data.map { DateUtil.format(it.epochDay) },
+                    series = listOf(
+                        ChartSeries("收盤價", cGray, close, 1.2f),
+                        ChartSeries("趨勢線", cBlue, padded { reg.fitted[it] }, 1.8f),
+                        ChartSeries("+2σ", cRed, padded { reg.fitted[it] + 2 * reg.sigma }, 1.0f),
+                        ChartSeries("−2σ", cGreen, padded { reg.fitted[it] - 2 * reg.sigma }, 1.0f)
+                    ),
+                    initialVisible = minOf(n, w + 30)
+                )
+                Text("趨勢線以最近 $w 根收盤價做線性迴歸，紅綠線為 ±2 倍殘差標準差通道。", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
