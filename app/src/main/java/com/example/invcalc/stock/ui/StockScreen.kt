@@ -459,14 +459,10 @@ private fun StockDetail(stock: Stock, onBack: () -> Unit) {
     }
 }
 
+/** 分析區塊：可展開／收合，預設收合（收合時不會建立圖表）。 */
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            content()
-        }
-    }
+    Collapsible(title, key = "stock:section:$title") { content() }
 }
 
 @Composable
