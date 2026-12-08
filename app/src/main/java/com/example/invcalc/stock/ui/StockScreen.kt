@@ -1,5 +1,6 @@
 package com.example.invcalc.stock.ui
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -459,6 +460,30 @@ private fun StockDetail(stock: Stock, onBack: () -> Unit) {
     }
 }
 
+// ---------------------------------------------------------------- 分析參數的儲存
+
+/** 股票分析各項目的使用者輸入參數；按「儲存設定」後寫入，下次開啟時作為初始值。 */
+private object StockParams {
+    private fun prefs(c: Context) = c.getSharedPreferences("stock_params", Context.MODE_PRIVATE)
+    fun get(c: Context, key: String, def: String): String = prefs(c).getString(key, null) ?: def
+    fun periodIdx(c: Context, key: String): Int =
+        (get(c, key, "0").toIntOrNull() ?: 0).coerceIn(0, Period.values().lastIndex)
+    fun save(c: Context, values: Map<String, String>) {
+        prefs(c).edit().apply { values.forEach { (k, v) -> putString(k, v) } }.apply()
+    }
+}
+
+/** 「儲存設定」按鍵：把本項目目前的輸入值存起來，下次開啟程式時作為起始值。 */
+@Composable
+private fun SaveParamsButton(values: () -> Map<String, String>) {
+    val ctx = LocalContext.current
+    var saved by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { StockParams.save(ctx, values()); saved = true }) { Text("儲存設定") }
+        if (saved) Text("已儲存，下次開啟將以此為起始值", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 /** 分析區塊：可展開／收合，預設收合（收合時不會建立圖表）。 */
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
@@ -487,8 +512,9 @@ private fun f2(v: Double) = if (v.isFinite()) String.format(Locale.US, "%.2f", v
 
 @Composable
 private fun SharpeSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var rf by rememberSaveable { mutableStateOf("1.5") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "sharpe.period")) }
+    var rf by rememberSaveable { mutableStateOf(StockParams.get(ctx, "sharpe.rf", "1.5")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val res = remember(data, periodIdx, rf) { Indicators.sharpe(data, period, rf.num() ?: 0.0) }
@@ -496,6 +522,7 @@ private fun SharpeSection(bars: List<Bar>) {
     SectionCard("1. 夏普值（Sharpe Ratio）") {
         PeriodChips(periodIdx) { periodIdx = it }
         NumField("無風險利率（年化 %）", rf) { rf = it }
+        SaveParamsButton { mapOf("sharpe.period" to periodIdx.toString(), "sharpe.rf" to rf) }
         if (res == null) {
             Text("資料不足：${period.label}至少需要 ${period.sharpeWindow + 1} 根 K 棒。")
         } else {
@@ -519,9 +546,10 @@ private fun SharpeSection(bars: List<Bar>) {
 
 @Composable
 private fun BollingerSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var maText by rememberSaveable { mutableStateOf("20") }
-    var kText by rememberSaveable { mutableStateOf("2") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "boll.period")) }
+    var maText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "boll.ma", "20")) }
+    var kText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "boll.k", "2")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val window = maText.toIntOrNull()
@@ -538,6 +566,7 @@ private fun BollingerSection(bars: List<Bar>) {
         NumField("均線根數（預設 20，範圍 2–250）", maText) { maText = it.filter(Char::isDigit) }
         NumField("標準差倍數（預設 2，範圍 0–10）", kText) { kText = it }
         OutlinedButton(onClick = { maText = "20"; kText = "2" }) { Text("還原預設值（20、2）") }
+        SaveParamsButton { mapOf("boll.period" to periodIdx.toString(), "boll.ma" to maText, "boll.k" to kText) }
         if (!paramsOk) {
             Text("參數無效：均線根數需為 2–250 的整數，標準差倍數需大於 0 且不超過 10。", color = MaterialTheme.colorScheme.error)
         } else if (res == null) {
@@ -627,8 +656,9 @@ private fun VolumeSection(bars: List<Bar>) {
 
 @Composable
 private fun SortinoSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var rf by rememberSaveable { mutableStateOf("1.5") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "sortino.period")) }
+    var rf by rememberSaveable { mutableStateOf(StockParams.get(ctx, "sortino.rf", "1.5")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val res = remember(data, periodIdx, rf) { Indicators.sortino(data, period, rf.num() ?: 0.0) }
@@ -640,6 +670,7 @@ private fun SortinoSection(bars: List<Bar>) {
         )
         PeriodChips(periodIdx) { periodIdx = it }
         NumField("無風險利率（年化 %）", rf) { rf = it }
+        SaveParamsButton { mapOf("sortino.period" to periodIdx.toString(), "sortino.rf" to rf) }
         if (res == null) {
             Text("資料不足：${period.label}至少需要 ${period.sharpeWindow + 1} 根 K 棒。")
         } else {
@@ -667,8 +698,9 @@ private fun TreynorSection(stock: Stock, bars: List<Bar>) {
     val indexSymbol = if (taiwan) "^TWII" else "^GSPC"
     val indexName = if (taiwan) "台灣加權指數" else "S&P 500 指數"
     var idx by remember(indexSymbol) { mutableStateOf<LoadState>(LoadState.Loading) }
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var rf by rememberSaveable { mutableStateOf("1.5") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "treynor.period")) }
+    var rf by rememberSaveable { mutableStateOf(StockParams.get(ctx, "treynor.rf", "1.5")) }
     val period = Period.values()[periodIdx]
 
     LaunchedEffect(indexSymbol) {
@@ -695,6 +727,7 @@ private fun TreynorSection(stock: Stock, bars: List<Bar>) {
         )
         PeriodChips(periodIdx) { periodIdx = it }
         NumField("無風險利率（年化 %）", rf) { rf = it }
+        SaveParamsButton { mapOf("treynor.period" to periodIdx.toString(), "treynor.rf" to rf) }
         when (val s = idx) {
             is LoadState.Loading -> Text("載入大盤資料中…")
             is LoadState.Failed -> Text("大盤資料載入失敗：${s.message}", color = MaterialTheme.colorScheme.error)
@@ -787,10 +820,11 @@ private fun CapeSection(stock: Stock, bars: List<Bar>) {
 
 @Composable
 private fun MovingAverageSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var sText by rememberSaveable { mutableStateOf("5") }
-    var mText by rememberSaveable { mutableStateOf("20") }
-    var lText by rememberSaveable { mutableStateOf("60") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "ma.period")) }
+    var sText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "ma.s", "5")) }
+    var mText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "ma.m", "20")) }
+    var lText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "ma.l", "60")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val s = sText.toIntOrNull()
@@ -804,6 +838,7 @@ private fun MovingAverageSection(bars: List<Bar>) {
         NumField("中期均線根數（預設 20）", mText) { mText = it.filter(Char::isDigit) }
         NumField("長期均線根數（預設 60）", lText) { lText = it.filter(Char::isDigit) }
         OutlinedButton(onClick = { sText = "5"; mText = "20"; lText = "60" }) { Text("還原預設值（5、20、60）") }
+        SaveParamsButton { mapOf("ma.period" to periodIdx.toString(), "ma.s" to sText, "ma.m" to mText, "ma.l" to lText) }
         if (!ok) {
             Text("參數無效：三個根數需為 2–500 的整數，且 短期 < 中期 < 長期。", color = MaterialTheme.colorScheme.error)
         } else if (data.size < l!!) {
@@ -848,8 +883,9 @@ private fun MovingAverageSection(bars: List<Bar>) {
 
 @Composable
 private fun MomentumSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var nText by rememberSaveable { mutableStateOf("12") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "mom.period")) }
+    var nText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "mom.n", "12")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val n = nText.toIntOrNull()
@@ -859,6 +895,7 @@ private fun MomentumSection(bars: List<Bar>) {
         PeriodChips(periodIdx) { periodIdx = it }
         NumField("動能期數 N（預設 12，範圍 1–250）", nText) { nText = it.filter(Char::isDigit) }
         OutlinedButton(onClick = { nText = "12" }) { Text("還原預設值（12）") }
+        SaveParamsButton { mapOf("mom.period" to periodIdx.toString(), "mom.n" to nText) }
         if (!ok) {
             Text("參數無效：N 需為 1–250 的整數。", color = MaterialTheme.colorScheme.error)
         } else if (data.size <= n!! + 5) {
@@ -898,8 +935,9 @@ private fun MomentumSection(bars: List<Bar>) {
 
 @Composable
 private fun TrendLineSection(bars: List<Bar>) {
-    var periodIdx by rememberSaveable { mutableIntStateOf(0) }
-    var wText by rememberSaveable { mutableStateOf("120") }
+    val ctx = LocalContext.current
+    var periodIdx by rememberSaveable { mutableIntStateOf(StockParams.periodIdx(ctx, "trend.period")) }
+    var wText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "trend.w", "120")) }
     val period = Period.values()[periodIdx]
     val data = remember(bars, periodIdx) { Resample.toPeriod(bars, period) }
     val w = wText.toIntOrNull()
@@ -909,6 +947,7 @@ private fun TrendLineSection(bars: List<Bar>) {
         PeriodChips(periodIdx) { periodIdx = it }
         NumField("取樣根數（預設 120，範圍 10–1000）", wText) { wText = it.filter(Char::isDigit) }
         OutlinedButton(onClick = { wText = "120" }) { Text("還原預設值（120）") }
+        SaveParamsButton { mapOf("trend.period" to periodIdx.toString(), "trend.w" to wText) }
         if (!ok) {
             Text("參數無效：取樣根數需為 10–1000 的整數。", color = MaterialTheme.colorScheme.error)
         } else if (data.size < w!!) {
@@ -965,13 +1004,15 @@ private fun TrendLineSection(bars: List<Bar>) {
 
 @Composable
 private fun ZigZagSection(bars: List<Bar>) {
-    var thText by rememberSaveable { mutableStateOf("5") }
+    val ctx = LocalContext.current
+    var thText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "zigzag.th", "5")) }
     val th = thText.num()
     val ok = th != null && th > 0.0 && th <= 50.0
 
     SectionCard("11. ZigZag 轉折分析") {
         NumField("反轉門檻（%，預設 5，範圍 0.1–50）", thText) { thText = it }
         OutlinedButton(onClick = { thText = "5" }) { Text("還原預設值（5）") }
+        SaveParamsButton { mapOf("zigzag.th" to thText) }
         if (!ok) {
             Text("參數無效：反轉門檻需大於 0 且不超過 50。", color = MaterialTheme.colorScheme.error)
         } else {
@@ -1093,21 +1134,40 @@ private data class ProphetCfg(
     val weekly: Boolean = true
 )
 
+/** 把輸入文字轉成合法範圍內的 Prophet 參數（空白或無效時用預設值）。 */
+private fun prophetCfgOf(
+    periodsT: String, cpsT: String, spsT: String, nCpT: String,
+    rangeT: String, intervalT: String, yearly: Int, weekly: Boolean
+): ProphetCfg {
+    val d = ProphetCfg()
+    return ProphetCfg(
+        periods = (periodsT.toIntOrNull() ?: d.periods).coerceIn(1, 365),
+        cps = (cpsT.toDoubleOrNull() ?: d.cps).coerceIn(0.001, 5.0),
+        sps = (spsT.toDoubleOrNull() ?: d.sps).coerceIn(0.01, 100.0),
+        nCp = (nCpT.toIntOrNull() ?: d.nCp).coerceIn(0, 100),
+        cpRange = (rangeT.toDoubleOrNull() ?: d.cpRange).coerceIn(0.1, 1.0),
+        interval = (intervalT.toDoubleOrNull() ?: d.interval).coerceIn(0.5, 0.99),
+        yearly = yearly,
+        weekly = weekly
+    )
+}
+
 private fun fmtNum(d: Double): String =
     if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 
 @Composable
 private fun ProphetSection(bars: List<Bar>) {
     var state by remember(bars) { mutableStateOf<ProphetState>(ProphetState.Running) }
-    var cfg by remember { mutableStateOf(ProphetCfg()) }
-    var periodsT by remember { mutableStateOf("90") }
-    var cpsT by remember { mutableStateOf("0.05") }
-    var spsT by remember { mutableStateOf("10") }
-    var nCpT by remember { mutableStateOf("25") }
-    var rangeT by remember { mutableStateOf("0.8") }
-    var intervalT by remember { mutableStateOf("0.8") }
-    var yearlyMode by remember { mutableIntStateOf(0) }
-    var weekly by remember { mutableStateOf(true) }
+    val ctx = LocalContext.current
+    var periodsT by remember { mutableStateOf(StockParams.get(ctx, "prophet.periods", "90")) }
+    var cpsT by remember { mutableStateOf(StockParams.get(ctx, "prophet.cps", "0.05")) }
+    var spsT by remember { mutableStateOf(StockParams.get(ctx, "prophet.sps", "10")) }
+    var nCpT by remember { mutableStateOf(StockParams.get(ctx, "prophet.ncp", "25")) }
+    var rangeT by remember { mutableStateOf(StockParams.get(ctx, "prophet.range", "0.8")) }
+    var intervalT by remember { mutableStateOf(StockParams.get(ctx, "prophet.interval", "0.8")) }
+    var yearlyMode by remember { mutableIntStateOf((StockParams.get(ctx, "prophet.yearly", "0").toIntOrNull() ?: 0).coerceIn(0, 2)) }
+    var weekly by remember { mutableStateOf(StockParams.get(ctx, "prophet.weekly", "true") == "true") }
+    var cfg by remember { mutableStateOf(prophetCfgOf(periodsT, cpsT, spsT, nCpT, rangeT, intervalT, yearlyMode, weekly)) }
 
     LaunchedEffect(bars, cfg) {
         state = ProphetState.Running
@@ -1162,17 +1222,7 @@ private fun ProphetSection(bars: List<Bar>) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val d = ProphetCfg()
-                        val c = ProphetCfg(
-                            periods = (periodsT.toIntOrNull() ?: d.periods).coerceIn(1, 365),
-                            cps = (cpsT.toDoubleOrNull() ?: d.cps).coerceIn(0.001, 5.0),
-                            sps = (spsT.toDoubleOrNull() ?: d.sps).coerceIn(0.01, 100.0),
-                            nCp = (nCpT.toIntOrNull() ?: d.nCp).coerceIn(0, 100),
-                            cpRange = (rangeT.toDoubleOrNull() ?: d.cpRange).coerceIn(0.1, 1.0),
-                            interval = (intervalT.toDoubleOrNull() ?: d.interval).coerceIn(0.5, 0.99),
-                            yearly = yearlyMode,
-                            weekly = weekly
-                        )
+                        val c = prophetCfgOf(periodsT, cpsT, spsT, nCpT, rangeT, intervalT, yearlyMode, weekly)
                         periodsT = c.periods.toString(); cpsT = fmtNum(c.cps); spsT = fmtNum(c.sps)
                         nCpT = c.nCp.toString(); rangeT = fmtNum(c.cpRange); intervalT = fmtNum(c.interval)
                         cfg = c
@@ -1188,6 +1238,15 @@ private fun ProphetSection(bars: List<Bar>) {
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text("恢復預設") }
+            }
+            SaveParamsButton {
+                val c = prophetCfgOf(periodsT, cpsT, spsT, nCpT, rangeT, intervalT, yearlyMode, weekly)
+                mapOf(
+                    "prophet.periods" to c.periods.toString(), "prophet.cps" to fmtNum(c.cps),
+                    "prophet.sps" to fmtNum(c.sps), "prophet.ncp" to c.nCp.toString(),
+                    "prophet.range" to fmtNum(c.cpRange), "prophet.interval" to fmtNum(c.interval),
+                    "prophet.yearly" to yearlyMode.toString(), "prophet.weekly" to weekly.toString()
+                )
             }
         }
         when (val s = state) {
