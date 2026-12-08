@@ -90,4 +90,19 @@ object ZigZag {
         legs.filter { it.up == up }.forEach { out[it.endIndex] = value(it) }
         return out
     }
+
+    /**
+     * 明日轉折觸發價：目前走勢的極值（最後一個未確認轉折）為 extPrice。
+     * 上升中（極值為高點）：明日收盤 ≤ confirmPrice 即確認該高點、轉為下降；收盤 > extPrice 則高點上移。
+     * 下降中（極值為低點）：明日收盤 ≥ confirmPrice 即確認該低點、轉為上升；收盤 < extPrice 則低點下移。
+     */
+    class Next(val upTrend: Boolean, val extIndex: Int, val extPrice: Double, val confirmPrice: Double)
+
+    fun next(pivots: List<Pivot>, thresholdPct: Double): Next? {
+        val last = pivots.lastOrNull() ?: return null
+        if (thresholdPct <= 0.0) return null
+        val t = thresholdPct / 100.0
+        return if (last.high) Next(true, last.index, last.price, last.price * (1 - t))
+        else Next(false, last.index, last.price, last.price * (1 + t))
+    }
 }

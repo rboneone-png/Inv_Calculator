@@ -1002,6 +1002,32 @@ private fun ZigZagSection(bars: List<Bar>) {
                     style = MaterialTheme.typography.bodyMedium
                 )
 
+                val nx = remember(pivots, th) { ZigZag.next(pivots, th!!) }
+                if (nx != null) {
+                    val lastClose = close.last()
+                    val dist = (nx.confirmPrice / lastClose - 1.0) * 100.0
+                    val ext = if (nx.upTrend) "高點" else "低點"
+                    val confirmLine =
+                        if (nx.upTrend) "明日收盤 ≤ ${f2(nx.confirmPrice)}（較今日收盤 ${f2(dist)}%）→ 確認 ${f2(nx.extPrice)} 為轉折高點，轉為下降段"
+                        else "明日收盤 ≥ ${f2(nx.confirmPrice)}（較今日收盤 +${f2(dist)}%）→ 確認 ${f2(nx.extPrice)} 為轉折低點，轉為上升段"
+                    val extendLine =
+                        if (nx.upTrend) "明日收盤 > ${f2(nx.extPrice)} → 高點上移（目前上升段延續）"
+                        else "明日收盤 < ${f2(nx.extPrice)} → 低點下移（目前下降段延續）"
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("明日轉折觸發價（目前為${if (nx.upTrend) "上升" else "下降"}段，極值$ext ${f2(nx.extPrice)}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("• $confirmLine", style = MaterialTheme.typography.bodyMedium)
+                            Text("• $extendLine", style = MaterialTheme.typography.bodyMedium)
+                            Text("• 介於兩者之間：維持現狀，轉折尚未確認。", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "說明：ZigZag 的轉折要等價格反向走完門檻才成立，無法預測明日高低點本身，" +
+                                    "這裡算的是「明日收盤價到哪裡才會確認反轉」，以收盤價、門檻 ${thText}% 精確計算。",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+
                 Text("① ZigZag 折線（紅＝高點、綠＝低點）", style = MaterialTheme.typography.labelLarge)
                 ZoomableLineChart(
                     labels = labels,

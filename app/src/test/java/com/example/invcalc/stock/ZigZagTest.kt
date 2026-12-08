@@ -37,4 +37,35 @@ class ZigZagTest {
         assertEquals(100.5, line[3], 1e-9)   // 106→95 的中點
         assertEquals(108.0, line[6], 1e-9)
     }
+
+    @Test
+    fun nextTriggerMatchesAlgorithm() {
+        // 上升中：極值為高點 108（index 6）
+        val p = ZigZag.pivots(series, 5.0)
+        val nx = ZigZag.next(p, 5.0)!!
+        assertTrue(nx.upTrend)
+        assertEquals(6, nx.extIndex)
+        assertEquals(108.0 * 0.95, nx.confirmPrice, 1e-9)
+        // 明日收在觸發價：高點 108 被確認，並出現新的（低點）極值
+        val hit = ZigZag.pivots(series + nx.confirmPrice, 5.0)
+        assertEquals(listOf(0, 2, 4, 6, 7), hit.map { it.index })
+        assertEquals(false, hit.last().high)
+        // 只差一點點沒到：高點仍未確認，最後轉折還是 index 6
+        val miss = ZigZag.pivots(series + (nx.confirmPrice + 0.01), 5.0)
+        assertEquals(6, miss.last().index)
+        // 明日創新高：極值上移
+        val higher = ZigZag.pivots(series + 110.0, 5.0)
+        assertEquals(7, higher.last().index)
+        assertEquals(true, higher.last().high)
+
+        // 下降中
+        val down = listOf(100.0, 90.0, 80.0)
+        val pd = ZigZag.pivots(down, 5.0)
+        val nd = ZigZag.next(pd, 5.0)!!
+        assertEquals(false, nd.upTrend)
+        assertEquals(80.0 * 1.05, nd.confirmPrice, 1e-9)
+        val hitD = ZigZag.pivots(down + nd.confirmPrice, 5.0)
+        assertEquals(listOf(0, 2, 3), hitD.map { it.index }) // 低點 80（index 2）被確認，新的上升極值在 index 3
+        assertEquals(true, hitD.last().high)
+    }
 }
