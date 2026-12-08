@@ -61,6 +61,7 @@ import com.example.invcalc.stock.Trend
 import com.example.invcalc.stock.TwNames
 import com.example.invcalc.stock.SymbolUtil
 import com.example.invcalc.stock.YahooApi
+import com.example.invcalc.stock.ZigZag
 import com.example.invcalc.team.ui.Collapsible
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -451,6 +452,7 @@ private fun StockDetail(stock: Stock, onBack: () -> Unit) {
                 MovingAverageSection(s.bars)
                 MomentumSection(s.bars)
                 TrendLineSection(s.bars)
+                ZigZagSection(s.bars)
                 Text("以上分析僅供參考，不構成投資建議。", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -958,6 +960,89 @@ private fun TrendLineSection(bars: List<Bar>) {
                     initialVisible = minOf(n, w + 30)
                 )
                 Text("趨勢線以最近 $w 根收盤價做線性迴歸，紅綠線為 ±2 倍殘差標準差通道。", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 11. ZigZag 轉折分析
+
+@Composable
+private fun ZigZagSection(bars: List<Bar>) {
+    var thText by rememberSaveable { mutableStateOf("5") }
+    val th = thText.num()
+    val ok = th != null && th > 0.0 && th <= 50.0
+
+    SectionCard("11. ZigZag 轉折分析") {
+        NumField("反轉門檻（%，預設 5，範圍 0.1–50）", thText) { thText = it }
+        OutlinedButton(onClick = { thText = "5" }) { Text("還原預設值（5）") }
+        if (!ok) {
+            Text("參數無效：反轉門檻需大於 0 且不超過 50。", color = MaterialTheme.colorScheme.error)
+        } else {
+            val close = remember(bars) { bars.map { it.close } }
+            val pivots = remember(bars, th) { ZigZag.pivots(close, th!!) }
+            if (pivots.size < 3) {
+                Text("在目前門檻 ${thText}% 下轉折不足（至少需要 3 個轉折點），請調低反轉門檻。")
+            } else {
+                val n = close.size
+                val legs = remember(pivots) { ZigZag.legs(pivots) }
+                val labels = remember(bars) { bars.map { DateUtil.format(it.epochDay) } }
+                val view = rememberChartViewState(n, minOf(n, 250))
+                val last = pivots.last()
+                val ups = legs.filter { it.up }
+                val downs = legs.filter { !it.up }
+                fun avg(l: List<Double>) = if (l.isEmpty()) "—" else f2(l.average())
+                Text(
+                    "以收盤價計算：價格自高點回落或自低點反彈超過 ${thText}% 才算一次反轉。\n" +
+                        "共 ${pivots.size} 個轉折（高點 ${pivots.count { it.high }}、低點 ${pivots.count { !it.high }}）\n" +
+                        "平均上升段 +${avg(ups.map { it.pct })}%、平均下降段 ${avg(downs.map { it.pct })}%\n" +
+                        "平均反轉天數 ${avg(legs.map { it.days.toDouble() })} 個交易日\n" +
+                        "最近轉折：${if (last.high) "高點" else "低點"} ${f2(last.price)}（${DateUtil.format(bars[last.index].epochDay)}，" +
+                        "尚未確認，後續反向超過門檻才成立）",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                Text("① ZigZag 折線（紅＝高點、綠＝低點）", style = MaterialTheme.typography.labelLarge)
+                ZoomableLineChart(
+                    labels = labels,
+                    series = listOf(
+                        ChartSeries("收盤價", cGray, close, 1.0f),
+                        ChartSeries("ZigZag", cBlue, ZigZag.line(n, pivots), 1.8f),
+                        ChartSeries("高點", cRed, ZigZag.points(n, pivots, true), dots = true),
+                        ChartSeries("低點", cGreen, ZigZag.points(n, pivots, false), dots = true)
+                    ),
+                    state = view,
+                    showHint = false
+                )
+
+                Text("② 轉折落差百分比（每段高低點之間的漲跌幅 %）", style = MaterialTheme.typography.labelLarge)
+                ZoomableLineChart(
+                    labels = labels,
+                    series = listOf(
+                        ChartSeries("落差 %", cBlue, ZigZag.step(n, legs) { it.pct }, 1.6f),
+                        ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.pct }, dots = true),
+                        ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.pct }, dots = true)
+                    ),
+                    chartHeight = 170.dp,
+                    state = view,
+                    showHint = false
+                )
+
+                Text("③ 反轉天數（相鄰高低點間隔的交易日數）", style = MaterialTheme.typography.labelLarge)
+                ZoomableLineChart(
+                    labels = labels,
+                    series = listOf(
+                        ChartSeries("反轉天數", cOrange, ZigZag.step(n, legs) { it.days.toDouble() }, 1.6f),
+                        ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.days.toDouble() }, dots = true),
+                        ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.days.toDouble() }, dots = true)
+                    ),
+                    chartHeight = 170.dp,
+                    state = view
+                )
+                Text(
+                    "三張圖日期對齊並同步縮放、拖曳；階梯線代表該段（前一轉折之後到本轉折）的數值，圓點標在轉折發生日。",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
