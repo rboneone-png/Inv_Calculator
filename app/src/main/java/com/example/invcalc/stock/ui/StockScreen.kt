@@ -1141,8 +1141,10 @@ private const val GRID_MAX_LINES = 40
 private fun GridZigZagSection(bars: List<Bar>) {
     val ctx = LocalContext.current
     var thText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "gridzz.th", "5")) }
+    var bufText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "gridzz.buf", "20")) }
     val th = thText.num()
-    val ok = th != null && th > 0.0 && th <= 50.0
+    val bufPct = bufText.num()
+    val ok = th != null && th > 0.0 && th <= 50.0 && bufPct != null && bufPct >= 0.0 && bufPct <= 90.0
 
     SectionCard("12. 網格投資（3 年最高價為基準）") {
         Text(
@@ -1152,10 +1154,11 @@ private fun GridZigZagSection(bars: List<Bar>) {
             style = MaterialTheme.typography.bodySmall
         )
         NumField("漲跌門檻（%，以基準價計算，預設 5，範圍 0.1–50）", thText) { thText = it }
-        OutlinedButton(onClick = { thText = "5" }) { Text("還原預設值（5）") }
-        SaveParamsButton { mapOf("gridzz.th" to thText) }
+        NumField("緩衝（% 格寬，價格多走這一段才算訊號，預設 20，範圍 0–90）", bufText) { bufText = it }
+        OutlinedButton(onClick = { thText = "5"; bufText = "20" }) { Text("還原預設值（5、20）") }
+        SaveParamsButton { mapOf("gridzz.th" to thText, "gridzz.buf" to bufText) }
         if (!ok) {
-            Text("參數無效：漲跌門檻需大於 0 且不超過 50。", color = MaterialTheme.colorScheme.error)
+            Text("參數無效：漲跌門檻需大於 0 且不超過 50，緩衝需介於 0 到 90。", color = MaterialTheme.colorScheme.error)
         } else {
             val window = remember(bars) {
                 val cutoff = bars.last().epochDay - GRID_LOOKBACK_DAYS
@@ -1168,16 +1171,18 @@ private fun GridZigZagSection(bars: List<Bar>) {
                 val base = baseBar.high
                 val step = base * th!! / 100.0
                 val close = remember(window) { window.map { it.close } }
-                val crosses = remember(close, step) { GridLevels.crossings(close, step) }
+                val buffer = step * bufPct!! / 100.0
+                val crosses = remember(close, step, buffer) { GridLevels.crossings(close, step, buffer) }
                 val n = close.size
                 val ups = crosses.filter { it.up }
                 val downs = crosses.filter { !it.up }
-                val k = GridLevels.cell(close.last(), step)
-                val upTrig = (k + 1) * step
-                val downTrig = k * step
+                val k = remember(close, step, buffer) { GridLevels.confirmedCell(close, step, buffer) }
+                val upTrig = (k + 1) * step + buffer
+                val downTrig = k * step - buffer
                 Text(
                     "基準價：近 3 年最高價 ${f2(base)}（${DateUtil.format(baseBar.epochDay)}）\n" +
                         "格寬：${f2(base)} × ${thText}% ＝ ${f2(step)}（格線 = ${f2(step)} 的整數倍）\n" +
+                        "緩衝：格寬的 ${bufText}% ＝ ${f2(buffer)}（價格要越過格線再多走這一段才算訊號）\n" +
                         "分析範圍：${DateUtil.format(window.first().epochDay)} ～ ${DateUtil.format(window.last().epochDay)}（$n 個交易日）\n" +
                         "上漲穿越（紅點）${ups.size} 次、共 ${ups.sumOf { it.levels }} 格；" +
                         "下跌穿越（綠點）${downs.size} 次、共 ${downs.sumOf { it.levels }} 格",
@@ -1187,12 +1192,12 @@ private fun GridZigZagSection(bars: List<Bar>) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("目前位置與明日觸發價", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "最新收盤 ${f2(close.last())} 位於第 $k 格（${f2(downTrig)} ～ ${f2(upTrig)}）",
+                            "目前確認的格：第 $k 格（${f2(k * step)} ～ ${f2((k + 1) * step)}）；最新收盤 ${f2(close.last())}",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Text("• 明日收盤 ≥ ${f2(upTrig)} → 上漲穿越格線（紅點）", style = MaterialTheme.typography.bodyMedium)
-                        Text("• 明日收盤 < ${f2(downTrig)} → 下跌穿越格線（綠點）", style = MaterialTheme.typography.bodyMedium)
-                        Text("• 介於兩者之間：仍在同一格，沒有訊號。", style = MaterialTheme.typography.bodyMedium)
+                        Text("• 明日收盤 ≥ ${f2(upTrig)}（上一條格線 ${f2((k + 1) * step)} + 緩衝）→ 上漲穿越（紅點）", style = MaterialTheme.typography.bodyMedium)
+                        Text("• 明日收盤 < ${f2(downTrig)}（下一條格線 ${f2(k * step)} − 緩衝）→ 下跌穿越（綠點）", style = MaterialTheme.typography.bodyMedium)
+                        Text("• 介於兩者之間：仍視為同一格，沒有訊號。", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 val lo = close.minOrNull() ?: 0.0
