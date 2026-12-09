@@ -1,5 +1,6 @@
 package com.example.invcalc.qqqi
 
+import com.example.invcalc.stock.DateUtil
 import com.example.invcalc.stock.Http
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -78,6 +79,33 @@ object QqqiApi {
 
     /** QQQI 股價與近一年配息。需在背景執行緒呼叫。 */
     fun fetchQqqi(): ChartInfo = fetch("QQQI", "1y", true)
+
+    /** QQQI 完整配息歷史（回測用）。需在背景執行緒呼叫。 */
+    fun fetchDividendHistory(): List<Div> = fetch("QQQI", "max", true).dividends
+
+    /** 美元兌台幣近 5 年每日匯率（epochDay 與收盤價，依日期排序）。需在背景執行緒呼叫。 */
+    fun fetchFxHistory(): List<Pair<Long, Double>> {
+        val (code, body) = Http.get(chartUrl("TWD=X", "5y", false))
+        if (code !in 200..299) throw IllegalStateException("連線失敗（HTTP $code）")
+        return parseSeries(body)
+    }
+
+    fun parseSeries(json: String): List<Pair<Long, Double>> {
+        val chart = JSONObject(json).getJSONObject("chart")
+        if (chart.isNull("result")) return emptyList()
+        val result = chart.getJSONArray("result").getJSONObject(0)
+        val ts = result.optJSONArray("timestamp") ?: return emptyList()
+        val close = result.optJSONObject("indicators")?.optJSONArray("quote")?.optJSONObject(0)?.optJSONArray("close")
+            ?: return emptyList()
+        val out = ArrayList<Pair<Long, Double>>()
+        for (i in 0 until minOf(ts.length(), close.length())) {
+            if (close.isNull(i)) continue
+            val v = close.optDouble(i, Double.NaN)
+            if (v in 20.0..50.0) out.add(Math.floorDiv(ts.getLong(i), 86400L) to v)
+        }
+        out.sortBy { it.first }
+        return out
+    }
 
     /** 美元兌台幣即時匯率（Yahoo 代號 TWD=X）。取不到或不合理時丟出例外。 */
     fun fetchUsdTwd(): Double {
@@ -181,4 +209,84 @@ object QqqiCalc {
     /** Q 每月平衡預估-稅後 = F − N − L（每月股息收入 − 月預扣稅股息 − 每月繳款）。 */
     fun monthlyBalanceAfterTax(monthlyDividendNt: Long, withholdingNt: Long, monthlyPaymentNt: Long): Long =
         monthlyDividendNt - withholdingNt - monthlyPaymentNt
+}
+
+/**
+ * QQQI 回測（所有金額四捨五入到整數）。
+ *  第一筆不計算，只代入初始庫存；第二筆起：
+ *   配息(NT) = 當月配息(USD) × 當時匯率 × 股數 C
+ *   預扣金額 = 配息(NT) × 0.7
+ *   預扣退款 = 前一年度預扣金額總和（每年第一筆發放一次）
+ *   庫存 = 配息 − 預扣金額 − 每月繳款 + 預扣退款 + 上一筆庫存
+ *  沒有實際配息的月份，配息以前 6 期（已計算者）的平均值代入。
+ */
+object QqqiBacktest {
+    const val WITHHOLD_FACTOR = "0.7"
+    const val AVG_PERIODS = 6
+
+    class Row(
+        val year: Int, val month: Int,
+        val label: String,        // 日期（實際配息日；無資料為「yyyy-MM（預估）」）
+        val estimated: Boolean,
+        val first: Boolean,       // 第一筆：不計算
+        val dividendNt: Long, val paymentNt: Long, val withheldNt: Long, val refundNt: Long,
+        val stockNt: Long
+    )
+
+    /** 取「當日或之前最近一個交易日」的匯率；Long.MAX_VALUE 取最新；沒有資料用 fallback。 */
+    fun fxLookup(series: List<Pair<Long, Double>>, fallback: Double): (Long) -> Double = { day ->
+        if (series.isEmpty()) fallback
+        else if (day >= series.last().first) series.last().second
+        else if (day < series.first().first) series.first().second
+        else {
+            var lo = 0; var hi = series.lastIndex
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                if (series[mid].first <= day) lo = mid else hi = mid - 1
+            }
+            series[lo].second
+        }
+    }
+
+    private fun round(v: BigDecimal) = v.setScale(0, RoundingMode.HALF_UP).toLong()
+
+    fun compute(
+        startYear: Int, startMonth: Int, periods: Int,
+        initialNt: Long, shares: Long, paymentNt: Long,
+        divs: List<Div>, fxAt: (Long) -> Double
+    ): List<Row> {
+        if (periods < 1 || startMonth !in 1..12) return emptyList()
+        val sorted = divs.sortedBy { it.epochDay }
+        val rows = ArrayList<Row>()
+        val keep = BigDecimal(WITHHOLD_FACTOR)
+        for (idx in 0 until periods) {
+            val ym = startYear * 12 + (startMonth - 1) + idx
+            val y = Math.floorDiv(ym, 12); val m = Math.floorMod(ym, 12) + 1
+            val actual = sorted.lastOrNull { val (dy, dm, _) = DateUtil.civil(it.epochDay); dy == y && dm == m }
+            val label = if (actual != null) DateUtil.format(actual.epochDay)
+            else String.format(java.util.Locale.US, "%04d-%02d（預估）", y, m)
+            if (idx == 0) {
+                rows.add(Row(y, m, label, actual == null, true, 0, 0, 0, 0, initialNt))
+                continue
+            }
+            val div: Long = if (actual != null) {
+                round(BigDecimal.valueOf(actual.amount).multiply(BigDecimal.valueOf(fxAt(actual.epochDay))).multiply(BigDecimal(shares)))
+            } else {
+                val prev = rows.filter { !it.first }.takeLast(AVG_PERIODS)
+                if (prev.isNotEmpty()) {
+                    round(prev.fold(BigDecimal.ZERO) { a, r -> a.add(BigDecimal(r.dividendNt)) }
+                        .divide(BigDecimal(prev.size), 10, RoundingMode.HALF_UP))
+                } else {
+                    val avg = QqqiApi.averageDividend(sorted) ?: 0.0
+                    round(BigDecimal.valueOf(avg).multiply(BigDecimal.valueOf(fxAt(Long.MAX_VALUE))).multiply(BigDecimal(shares)))
+                }
+            }
+            val withheld = round(BigDecimal(div).multiply(keep))
+            val refund = if (y != rows.last().year)
+                rows.filter { !it.first && it.year == y - 1 }.sumOf { it.withheldNt } else 0L
+            val stock = div - withheld - paymentNt + refund + rows.last().stockNt
+            rows.add(Row(y, m, label, actual == null, false, div, paymentNt, withheld, refund, stock))
+        }
+        return rows
+    }
 }
