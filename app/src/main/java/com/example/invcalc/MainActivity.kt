@@ -23,6 +23,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -38,7 +39,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.content.Context
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,17 +165,40 @@ internal fun moneyInt(v: Double) = Calculations.roundInt(v)
 internal fun pct(v: Double) = String.format(Locale.US, "%.2f%%", v)
 internal fun String.num(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }
 
+/** 各計算分頁的「儲存設定」：有儲存過就以儲存值為起始值。 */
+internal object CalcParams {
+    private fun prefs(c: Context) = c.getSharedPreferences("calc_params", Context.MODE_PRIVATE)
+    fun get(c: Context, key: String, def: String): String = prefs(c).getString(key, null) ?: def
+    fun save(c: Context, values: Map<String, String>) {
+        prefs(c).edit().apply { values.forEach { (k, v) -> putString(k, v) } }.apply()
+    }
+}
+
+/** 「還原預設值」與「儲存設定」按鍵。 */
+@Composable
+internal fun ParamButtons(onReset: () -> Unit, values: () -> Map<String, String>) {
+    val ctx = LocalContext.current
+    var saved by remember { mutableStateOf(false) }
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onReset(); saved = false }) { Text("還原預設值") }
+        OutlinedButton(onClick = { CalcParams.save(ctx, values()); saved = true }) { Text("儲存設定") }
+    }
+    if (saved) Text("已儲存，下次開啟將以此為起始值", style = MaterialTheme.typography.bodySmall)
+}
+
 @Composable
 fun CompoundScreen() {
-    var principal by rememberSaveable { mutableStateOf("100000") }
-    var rate by rememberSaveable { mutableStateOf("5") }
-    var years by rememberSaveable { mutableStateOf("10") }
-    var perYear by rememberSaveable { mutableStateOf("12") }
+    val ctx = LocalContext.current
+    var principal by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "compound.principal", "100000")) }
+    var rate by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "compound.rate", "5")) }
+    var years by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "compound.years", "10")) }
+    var perYear by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "compound.perYear", "12")) }
     ScreenColumn {
         NumField("本金", principal) { principal = it }
         NumField("年利率 (%)", rate) { rate = it }
         NumField("年數", years) { years = it }
         NumField("每年複利次數（12=月複利）", perYear) { perYear = it }
+        ParamButtons(onReset = { principal = "100000"; rate = "5"; years = "10"; perYear = "12" }, values = { mapOf("compound.principal" to principal, "compound.rate" to rate, "compound.years" to years, "compound.perYear" to perYear) })
         val p = principal.num(); val r = rate.num(); val y = years.num()
         val n = perYear.toIntOrNull()
         ResultCard(
@@ -186,15 +212,17 @@ fun CompoundScreen() {
 
 @Composable
 fun DcaScreen() {
-    var initial by rememberSaveable { mutableStateOf("0") }
-    var monthly by rememberSaveable { mutableStateOf("10000") }
-    var rate by rememberSaveable { mutableStateOf("7") }
-    var years by rememberSaveable { mutableStateOf("20") }
+    val ctx = LocalContext.current
+    var initial by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "dca.initial", "0")) }
+    var monthly by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "dca.monthly", "10000")) }
+    var rate by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "dca.rate", "7")) }
+    var years by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "dca.years", "20")) }
     ScreenColumn {
         NumField("初始本金", initial) { initial = it }
         NumField("每月投入", monthly) { monthly = it }
         NumField("預期年化報酬率 (%)", rate) { rate = it }
         NumField("投資年數", years) { years = it }
+        ParamButtons(onReset = { initial = "0"; monthly = "10000"; rate = "7"; years = "20" }, values = { mapOf("dca.initial" to initial, "dca.monthly" to monthly, "dca.rate" to rate, "dca.years" to years) })
         val a = initial.num(); val m = monthly.num(); val r = rate.num(); val y = years.num()
         ResultCard(
             if (a == null || m == null || r == null || y == null || y < 0) null
@@ -211,13 +239,15 @@ fun DcaScreen() {
 
 @Composable
 fun ReturnScreen() {
-    var initial by rememberSaveable { mutableStateOf("100000") }
-    var final by rememberSaveable { mutableStateOf("150000") }
-    var years by rememberSaveable { mutableStateOf("3") }
+    val ctx = LocalContext.current
+    var initial by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "ret.initial", "100000")) }
+    var final by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "ret.final", "150000")) }
+    var years by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "ret.years", "3")) }
     ScreenColumn {
         NumField("初始金額", initial) { initial = it }
         NumField("期末金額", final) { final = it }
         NumField("持有年數", years) { years = it }
+        ParamButtons(onReset = { initial = "100000"; final = "150000"; years = "3" }, values = { mapOf("ret.initial" to initial, "ret.final" to final, "ret.years" to years) })
         val a = initial.num(); val b = final.num(); val y = years.num()
         ResultCard(
             if (a == null || b == null || y == null || a <= 0 || b < 0 || y <= 0) null
@@ -237,13 +267,14 @@ private val loanTypes = listOf("房貸", "信貸", "車貸", "其他")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoanScreen() {
-    var type by rememberSaveable { mutableStateOf(loanTypes[0]) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var rate by rememberSaveable { mutableStateOf("") }
-    var months by rememberSaveable { mutableStateOf("") }
-    var paid by rememberSaveable { mutableStateOf("0") }
-    var day by rememberSaveable { mutableIntStateOf(5) }
+    val ctx = LocalContext.current
+    var type by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.type", loanTypes[0])) }
+    var name by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.name", "")) }
+    var amount by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.amount", "")) }
+    var rate by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.rate", "")) }
+    var months by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.months", "")) }
+    var paid by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "loan.paid", "0")) }
+    var day by rememberSaveable { mutableIntStateOf(CalcParams.get(ctx, "loan.day", "5").toIntOrNull() ?: 5) }
     var dayExpanded by remember { mutableStateOf(false) }
 
     val a = amount.num()
@@ -322,6 +353,7 @@ fun LoanScreen() {
                 }
             }
         }
+        ParamButtons(onReset = { type = loanTypes[0]; name = ""; amount = ""; rate = ""; months = ""; paid = "0"; day = 5 }, values = { mapOf("loan.type" to type, "loan.name" to name, "loan.amount" to amount, "loan.rate" to rate, "loan.months" to months, "loan.paid" to paid, "loan.day" to day.toString()) })
         if (result != null && a != null && r != null && n != null && k != null) {
             ResultCard(
                 listOf(
@@ -337,10 +369,11 @@ fun LoanScreen() {
 
 @Composable
 fun GridScreen() {
-    var upper by rememberSaveable { mutableStateOf("120") }
-    var lower by rememberSaveable { mutableStateOf("100") }
-    var grids by rememberSaveable { mutableStateOf("10") }
-    var capital by rememberSaveable { mutableStateOf("100000") }
+    val ctx = LocalContext.current
+    var upper by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "grid.upper", "120")) }
+    var lower by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "grid.lower", "100")) }
+    var grids by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "grid.grids", "10")) }
+    var capital by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "grid.capital", "100000")) }
     ScreenColumn {
         Text(
             "網格投資：把價格區間切成多格，每跌一格買進、漲一格賣出，賺取區間震盪的價差。",
@@ -357,6 +390,7 @@ fun GridScreen() {
             modifier = Modifier.fillMaxWidth()
         )
         NumField("投入總資金", capital) { capital = it }
+        ParamButtons(onReset = { upper = "120"; lower = "100"; grids = "10"; capital = "100000" }, values = { mapOf("grid.upper" to upper, "grid.lower" to lower, "grid.grids" to grids, "grid.capital" to capital) })
         val u = upper.num(); val l = lower.num(); val g = grids.toIntOrNull(); val c = capital.num()
         if (u == null || l == null || g == null || c == null || l <= 0 || u <= l || g !in 1..200 || c <= 0) {
             ResultCard(null)
