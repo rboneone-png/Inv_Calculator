@@ -68,4 +68,23 @@ class ZigZagTest {
         assertEquals(listOf(0, 2, 3), hitD.map { it.index }) // 低點 80（index 2）被確認，新的上升極值在 index 3
         assertEquals(true, hitD.last().high)
     }
+
+    @Test
+    fun absoluteThresholdUsesFixedPriceDistance() {
+        // 固定價差 5 元：100→106 反彈超過 5 → 確認低點 100；106→100 回落 6 ≥ 5 → 確認高點 106 ...
+        val p = ZigZag.pivotsAbs(series, 5.0)
+        assertEquals(listOf(0, 2, 4, 6), p.map { it.index })
+        // 價差 12 元：只有 95→108（+13）成立
+        val q = ZigZag.pivotsAbs(series, 12.0)
+        assertTrue(q.size <= 3)
+        assertTrue(ZigZag.pivotsAbs(series, 0.0).isEmpty())
+        // 觸發價 = 極值 ± delta，並與演算法一致
+        val nx = ZigZag.nextAbs(p, 5.0)!!
+        assertTrue(nx.upTrend)
+        assertEquals(103.0, nx.confirmPrice, 1e-9)
+        val hit = ZigZag.pivotsAbs(series + nx.confirmPrice, 5.0)
+        assertEquals(listOf(0, 2, 4, 6, 7), hit.map { it.index })
+        val miss = ZigZag.pivotsAbs(series + (nx.confirmPrice + 0.01), 5.0)
+        assertEquals(6, miss.last().index)
+    }
 }

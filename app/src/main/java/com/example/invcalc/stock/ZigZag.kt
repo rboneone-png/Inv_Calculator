@@ -8,13 +8,25 @@ object ZigZag {
     class Leg(val endIndex: Int, val startIndex: Int, val pct: Double, val days: Int, val up: Boolean)
 
     /**
-     * 以收盤價找轉折。價格自最近的極值反向走超過 thresholdPct（%）即確認該極值為轉折。
+     * 以收盤價找轉折。價格自最近的極值反向走超過門檻（百分比）即確認該極值為轉折。
      * 最後一個轉折是「目前尚未被確認」的極值（之後若再反向超過門檻才會確認）。
      */
     fun pivots(close: List<Double>, thresholdPct: Double): List<Pivot> {
-        val n = close.size
-        if (n < 2 || thresholdPct <= 0.0) return emptyList()
+        if (thresholdPct <= 0.0) return emptyList()
         val t = thresholdPct / 100.0
+        return core(close, { it * (1 + t) }, { it * (1 - t) })
+    }
+
+    /** 固定價差版：價格自極值反向走超過 delta（元）即確認轉折（網格投資用）。 */
+    fun pivotsAbs(close: List<Double>, delta: Double): List<Pivot> {
+        if (!(delta > 0.0)) return emptyList()
+        return core(close, { it + delta }, { it - delta })
+    }
+
+    /** up(x)：自低點 x 反彈到此價以上即確認低點；down(x)：自高點 x 回落到此價以下即確認高點。 */
+    private fun core(close: List<Double>, up: (Double) -> Double, down: (Double) -> Double): List<Pivot> {
+        val n = close.size
+        if (n < 2) return emptyList()
         val out = ArrayList<Pivot>()
         var trend = 0
         var loI = 0; var loP = close[0]
@@ -26,21 +38,21 @@ object ZigZag {
                 0 -> {
                     if (p < loP) { loI = i; loP = p }
                     if (p > hiP) { hiI = i; hiP = p }
-                    if (p >= loP * (1 + t)) {
+                    if (p >= up(loP)) {
                         out.add(Pivot(loI, loP, false)); trend = 1; extI = i; extP = p
-                    } else if (p <= hiP * (1 - t)) {
+                    } else if (p <= down(hiP)) {
                         out.add(Pivot(hiI, hiP, true)); trend = -1; extI = i; extP = p
                     }
                 }
                 1 -> {
                     if (p > extP) { extI = i; extP = p }
-                    else if (p <= extP * (1 - t)) {
+                    else if (p <= down(extP)) {
                         out.add(Pivot(extI, extP, true)); trend = -1; extI = i; extP = p
                     }
                 }
                 else -> {
                     if (p < extP) { extI = i; extP = p }
-                    else if (p >= extP * (1 + t)) {
+                    else if (p >= up(extP)) {
                         out.add(Pivot(extI, extP, false)); trend = 1; extI = i; extP = p
                     }
                 }
@@ -99,10 +111,19 @@ object ZigZag {
     class Next(val upTrend: Boolean, val extIndex: Int, val extPrice: Double, val confirmPrice: Double)
 
     fun next(pivots: List<Pivot>, thresholdPct: Double): Next? {
-        val last = pivots.lastOrNull() ?: return null
         if (thresholdPct <= 0.0) return null
         val t = thresholdPct / 100.0
-        return if (last.high) Next(true, last.index, last.price, last.price * (1 - t))
-        else Next(false, last.index, last.price, last.price * (1 + t))
+        return next(pivots, { it * (1 + t) }, { it * (1 - t) })
+    }
+
+    fun nextAbs(pivots: List<Pivot>, delta: Double): Next? {
+        if (!(delta > 0.0)) return null
+        return next(pivots, { it + delta }, { it - delta })
+    }
+
+    private fun next(pivots: List<Pivot>, up: (Double) -> Double, down: (Double) -> Double): Next? {
+        val last = pivots.lastOrNull() ?: return null
+        return if (last.high) Next(true, last.index, last.price, down(last.price))
+        else Next(false, last.index, last.price, up(last.price))
     }
 }
