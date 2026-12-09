@@ -1147,7 +1147,8 @@ private fun GridZigZagSection(bars: List<Bar>) {
     SectionCard("12. 網格投資（3 年最高價為基準）") {
         Text(
             "以過往 3 年的最高股價為基準價，格寬 ＝ 基準價 × 漲跌門檻 %；格線位於格寬的整數倍價位。" +
-                "收盤價由下往上穿越格線標示紅點（上漲），由上往下穿越標示綠點（下跌）。",
+                "收盤價由下往上穿越格線標示紅點（上漲），由上往下穿越標示綠點（下跌）；紅綠點標在當日收盤價上，" +
+                "所以上穿的點在格線上方、下穿的點在格線下方，來回震盪時也不會疊在一起。",
             style = MaterialTheme.typography.bodySmall
         )
         NumField("漲跌門檻（%，以基準價計算，預設 5，範圍 0.1–50）", thText) { thText = it }
@@ -1205,8 +1206,8 @@ private fun GridZigZagSection(bars: List<Bar>) {
                         series.add(ChartSeries("格線", gridColor, List(n) { lv }, 0.8f, inLegend = i == 0))
                     }
                 }
-                series.add(ChartSeries("上漲穿越", cRed, GridLevels.points(n, crosses, true), dots = true))
-                series.add(ChartSeries("下跌穿越", cGreen, GridLevels.points(n, crosses, false), dots = true))
+                series.add(ChartSeries("上漲穿越", cRed, GridLevels.points(close, crosses, true), dots = true))
+                series.add(ChartSeries("下跌穿越", cGreen, GridLevels.points(close, crosses, false), dots = true))
                 ZoomableLineChart(
                     labels = window.map { DateUtil.format(it.epochDay) },
                     series = series,

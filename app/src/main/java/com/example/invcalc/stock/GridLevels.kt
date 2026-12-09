@@ -34,10 +34,10 @@ object GridLevels {
         return (first..last).map { it * step }
     }
 
-    /** 只在穿越發生的 K 棒上有值（價位＝格線價位），其餘為 NaN。 */
-    fun points(n: Int, crosses: List<Cross>, up: Boolean): List<Double> {
-        val out = MutableList(n) { Double.NaN }
-        crosses.filter { it.up == up }.forEach { out[it.index] = it.levelPrice }
+    /** 只在穿越發生的 K 棒上有值（標在當日收盤價，避免和格線上的其他點疊在一起），其餘為 NaN。 */
+    fun points(close: List<Double>, crosses: List<Cross>, up: Boolean): List<Double> {
+        val out = MutableList(close.size) { Double.NaN }
+        crosses.filter { it.up == up }.forEach { out[it.index] = close[it.index] }
         return out
     }
 }
