@@ -71,7 +71,8 @@ class ChartSeries(
     val strokeDp: Float = 1.6f,
     val dots: Boolean = false, // true 時以圓點繪製（散佈圖）
     val bars: Boolean = false, // true 時以柱狀繪製（從 0 軸起算，如 MACD 柱狀體、營收）
-    val negColor: Color? = null // 柱狀圖負值的顏色
+    val negColor: Color? = null, // 柱狀圖負值的顏色
+    val inLegend: Boolean = true // false 時不列入圖例（例如大量格線）
 )
 
 /**
@@ -317,7 +318,7 @@ private fun ChartBody(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            series.forEach {
+            series.filter { it.inLegend }.forEach {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.size(width = 14.dp, height = 3.dp).background(it.color))
                     Spacer(Modifier.width(4.dp))
