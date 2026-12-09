@@ -248,14 +248,14 @@ class QqqiTest {
         val rows = QqqiBacktest.compute(2025, 1, 4, 1000, 10, 5, divs) { 30.0 }
         assertEquals(4, rows.size)
         assertTrue(rows[0].first); assertEquals(1000L, rows[0].stockNt)
-        assertEquals(600L, rows[1].dividendNt); assertEquals(420L, rows[1].withheldNt)
-        assertEquals(1000L + 600 - 420 - 5, rows[1].stockNt)
-        assertEquals(900L, rows[2].dividendNt); assertEquals(630L, rows[2].withheldNt)
-        assertEquals(1175L + 900 - 630 - 5, rows[2].stockNt)
+        assertEquals(600L, rows[1].dividendNt); assertEquals(180L, rows[1].withheldNt)
+        assertEquals(1000L + 600 - 180 - 5, rows[1].stockNt)
+        assertEquals(900L, rows[2].dividendNt); assertEquals(270L, rows[2].withheldNt)
+        assertEquals(1415L + 900 - 270 - 5, rows[2].stockNt)
         // 4 月沒有資料：前 6 期（已計算者）平均 (600+900)/2 = 750
         assertTrue(rows[3].estimated); assertEquals(750L, rows[3].dividendNt)
-        assertEquals(525L, rows[3].withheldNt)
-        assertEquals(1440L + 750 - 525 - 5, rows[3].stockNt)
+        assertEquals(225L, rows[3].withheldNt)
+        assertEquals(2040L + 750 - 225 - 5, rows[3].stockNt)
         assertEquals("2025-02-10", rows[1].label)
     }
 
@@ -263,12 +263,11 @@ class QqqiTest {
     fun backtestRefundOncePerYear() {
         val divs = listOf(d("2025-11-10", 1.0), d("2025-12-10", 1.0), d("2026-01-10", 1.0), d("2026-02-10", 1.0))
         val rows = QqqiBacktest.compute(2025, 11, 4, 0, 10, 0, divs) { 100.0 }
-        // 每期配息 1000、預扣 700；第一筆(2025-11)不計算，2025 年預扣只有 12 月的 700
-        assertEquals(0L, rows[2].let { if (it.year == 2026 && it.month == 1) 0L else -1L })
-        assertEquals(700L, rows[2].refundNt)   // 2026-01 退還 2025 年總和
+        // 每期配息 1000、預扣 300；第一筆(2025-11)不計算，2025 年預扣只有 12 月的 300
+        assertEquals(300L, rows[2].refundNt)   // 2026-01 退還 2025 年總和
         assertEquals(0L, rows[3].refundNt)
-        assertEquals(1000L - 700L, rows[1].stockNt)
-        assertEquals(300L + 1000 - 700 + 700, rows[2].stockNt)
+        assertEquals(1000L - 300L, rows[1].stockNt)
+        assertEquals(700L + 1000 - 300 + 300, rows[2].stockNt)
     }
 
     @Test
