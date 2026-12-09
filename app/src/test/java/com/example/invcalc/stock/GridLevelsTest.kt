@@ -43,4 +43,17 @@ class GridLevelsTest {
         assertEquals(1, GridLevels.crossings(listOf(35.0, k * step - 0.01), step).size)       // <30 下穿
         assertEquals(0, GridLevels.crossings(listOf(35.0, k * step), step).size)              // =30 仍在格內
     }
+
+    @Test
+    fun dotsSitOnCloseSoUpAndDownAreSeparated() {
+        // 價格在 20 這條格線上下來回：上穿的收盤在線上方、下穿的收盤在線下方
+        val close = listOf(19.0, 21.0, 18.0, 22.0)
+        val c = GridLevels.crossings(close, 10.0)
+        val up = GridLevels.points(close, c, true)
+        val down = GridLevels.points(close, c, false)
+        assertEquals(21.0, up[1], 1e-9)
+        assertEquals(22.0, up[3], 1e-9)
+        assertEquals(18.0, down[2], 1e-9)
+        assertTrue(up[2].isNaN() && down[1].isNaN())
+    }
 }
