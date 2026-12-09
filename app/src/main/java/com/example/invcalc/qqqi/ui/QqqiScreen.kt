@@ -423,9 +423,21 @@ fun QqqiTab() {
                         val cells = if (w.first) listOf(w.label, "—", "—", "—", "—", fmtInt(w.stockNt))
                         else listOf(w.label, fmtInt(w.dividendNt), fmtInt(w.paymentNt), fmtInt(w.withheldNt), fmtInt(w.refundNt), fmtInt(w.stockNt))
                         val estColor = if (w.estimated) MaterialTheme.colorScheme.tertiary else androidx.compose.ui.graphics.Color.Unspecified
-                        Row { cells.forEachIndexed { i, t -> Text(t, Modifier.width(widths[i]), style = MaterialTheme.typography.bodySmall, color = if (i == 0) estColor else androidx.compose.ui.graphics.Color.Unspecified) } }
+                        Row { cells.forEachIndexed { i, t -> Text(t, Modifier.width(widths[i]), style = MaterialTheme.typography.bodySmall, color = if (i == 0) estColor else if (i == 5 && w.stockNt < 0) androidx.compose.ui.graphics.Color(0xFFD32F2F) else androidx.compose.ui.graphics.Color.Unspecified) } }
                     }
                 }
+                Text("庫存金額（NT）曲線：雙指縮放、放大後左右拖曳、雙擊還原", style = MaterialTheme.typography.labelLarge)
+                val labels = s.btRows.map { it.label }
+                val view = com.example.invcalc.stock.ui.rememberChartViewState(labels.size, labels.size)
+                com.example.invcalc.stock.ui.ZoomableLineChart(
+                    labels = labels,
+                    series = buildList {
+                        add(com.example.invcalc.stock.ui.ChartSeries("庫存金額(NT)", androidx.compose.ui.graphics.Color(0xFF1E88E5), s.btRows.map { it.stockNt.toDouble() }))
+                        if (s.btRows.any { it.stockNt < 0 }) add(com.example.invcalc.stock.ui.ChartSeries("0", androidx.compose.ui.graphics.Color(0xFF9E9E9E), s.btRows.map { 0.0 }, 1.0f))
+                    },
+                    initialVisible = labels.size,
+                    state = view
+                )
                 Text(
                     "第一筆不計算，只代入初始庫存。配息(NT)＝當月配息(USD)×當時匯率×C；預扣金額＝配息×0.3；預扣退款＝前一年度預扣金額總和（每年第一筆發放）；庫存＝配息−預扣金額−繳款＋預扣退款＋上一筆庫存。無實際配息的月份（日期以不同顏色顯示）以前 6 期配息平均代入。",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant

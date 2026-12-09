@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.32",
+            listOf("QQQI 回測：庫存金額為負數時以紅字顯示；新增庫存金額曲線圖（X 軸日期、Y 軸庫存金額，可手勢縮放平移）")
+        ),
+        Entry(
             "1.2.31",
             listOf("QQQI 回測：預扣金額改為配息×0.3；預估月份的日期不再加註文字，改以不同文字顏色區分")
         ),
