@@ -17,9 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.invcalc.CalcParams
 import com.example.invcalc.NumField
+import com.example.invcalc.ParamButtons
 import com.example.invcalc.ScreenColumn
 import com.example.invcalc.num
 import com.example.invcalc.qqqi.Div
@@ -46,6 +49,33 @@ object QqqiSession {
     var taxText by mutableStateOf("30")          // O 美國預扣稅率（%）
     var rateText by mutableStateOf("4")          // J 利率（年利率 %），預設 4%
     var monthsText by mutableStateOf("84")       // K 貸款期數（月），預設 84
+
+    private var savedFx: String? = null
+    private var restored = false
+
+    /** 第一次進入時，把儲存過的設定值載入（有儲存就以儲存值為優先）。 */
+    fun restore(c: android.content.Context) {
+        if (restored) return
+        restored = true
+        amountText = CalcParams.get(c, "qqqi.amount", amountText)
+        priceText = CalcParams.get(c, "qqqi.price", priceText)
+        divText = CalcParams.get(c, "qqqi.div", divText)
+        fxText = CalcParams.get(c, "qqqi.fx", fxText)
+        taxText = CalcParams.get(c, "qqqi.tax", taxText)
+        rateText = CalcParams.get(c, "qqqi.rate", rateText)
+        monthsText = CalcParams.get(c, "qqqi.months", monthsText)
+        savedFx = CalcParams.get(c, "qqqi.fx", "").ifBlank { null }
+    }
+
+    fun resetDefaults() {
+        amountText = "1000000"; priceText = ""; divText = ""; fxText = "32"
+        taxText = "30"; rateText = "4"; monthsText = "84"
+    }
+
+    fun values() = mapOf(
+        "qqqi.amount" to amountText, "qqqi.price" to priceText, "qqqi.div" to divText,
+        "qqqi.fx" to fxText, "qqqi.tax" to taxText, "qqqi.rate" to rateText, "qqqi.months" to monthsText
+    )
 
     var status by mutableStateOf("")
     var fxNote by mutableStateOf("")
@@ -88,8 +118,9 @@ object QqqiSession {
                     fxText = QqqiCalc.plain(rate, 4)
                     fxNote = "即時匯率（Yahoo Finance）"
                 } else {
-                    fxText = QqqiCalc.plain(QqqiApi.DEFAULT_FX, 4)
-                    fxNote = "匯率取得失敗，已使用預設值 ${QqqiCalc.plain(QqqiApi.DEFAULT_FX, 0)}（可手動修改）"
+                    fxText = savedFx ?: QqqiCalc.plain(QqqiApi.DEFAULT_FX, 4)
+                    fxNote = if (savedFx != null) "匯率取得失敗，已使用儲存的設定值（可手動修改）"
+                    else "匯率取得失敗，已使用預設值 ${QqqiCalc.plain(QqqiApi.DEFAULT_FX, 0)}（可手動修改）"
                 }
 
                 val info = etf.getOrNull()
@@ -138,6 +169,7 @@ private fun OutlinedMonths(value: String, onChange: (String) -> Unit) {
 @Composable
 fun QqqiTab() {
     val s = QqqiSession
+    s.restore(LocalContext.current)
     LaunchedEffect(Unit) { if (!s.loaded && !s.loading) s.refresh() }
 
     val a = s.amountText.num()
@@ -171,6 +203,8 @@ fun QqqiTab() {
             if (s.fxNote.isNotBlank()) Text(s.fxNote, style = MaterialTheme.typography.bodySmall)
             if (s.status.isNotBlank()) Text(s.status, style = MaterialTheme.typography.bodySmall)
             if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            ParamButtons(onReset = { s.resetDefaults() }, values = { s.values() })
+            Text("儲存範圍含上方欄位與貸款利率、期數；股價、匯率、月股息在下次「取得最新資料」成功後會以最新值為準。", style = MaterialTheme.typography.labelSmall)
             Button(onClick = { s.refresh() }, enabled = !s.loading, modifier = Modifier.fillMaxWidth()) {
                 Text(if (s.loading) "取得中…" else "重新取得最新資料")
             }
