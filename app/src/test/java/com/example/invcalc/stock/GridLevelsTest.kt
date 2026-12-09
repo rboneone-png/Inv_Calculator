@@ -56,4 +56,21 @@ class GridLevelsTest {
         assertEquals(18.0, down[2], 1e-9)
         assertTrue(up[2].isNaN() && down[1].isNaN())
     }
+
+    @Test
+    fun bufferSuppressesWhipsaw() {
+        val close = listOf(19.0, 21.0, 19.0, 21.0, 25.0, 19.0, 15.0)
+        // 無緩衝：在 20 附近來回，每次都出訊號
+        val raw = GridLevels.crossings(close, 10.0)
+        assertEquals(listOf(1, 2, 3, 5), raw.map { it.index })
+        // 緩衝 2 元：要 ≥22 才算上穿、<18 才算下穿
+        val buf = GridLevels.crossings(close, 10.0, 2.0)
+        assertEquals(listOf(4, 6), buf.map { it.index })
+        assertEquals(listOf(true, false), buf.map { it.up })
+        assertEquals(20.0, buf[0].levelPrice, 1e-9)
+        assertEquals(20.0, buf[1].levelPrice, 1e-9)
+        assertEquals(1L, GridLevels.confirmedCell(close, 10.0, 2.0))
+        // 緩衝 0 與原行為一致
+        assertEquals(raw.map { it.index }, GridLevels.crossings(close, 10.0, 0.0).map { it.index })
+    }
 }
