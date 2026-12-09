@@ -2,7 +2,17 @@ package com.example.invcalc.qqqi.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import com.example.invcalc.qqqi.QqqiBacktest
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -65,6 +75,60 @@ object QqqiSession {
         rateText = CalcParams.get(c, "qqqi.rate", rateText)
         monthsText = CalcParams.get(c, "qqqi.months", monthsText)
         savedFx = CalcParams.get(c, "qqqi.fx", "").ifBlank { null }
+    }
+
+    // ---- 回測
+    var btYear by mutableIntStateOf(2025)
+    var btMonth by mutableIntStateOf(1)
+    var btInitialText by mutableStateOf("0")
+    var btRows by mutableStateOf<List<QqqiBacktest.Row>>(emptyList())
+    var btStatus by mutableStateOf("")
+    var btLoading by mutableStateOf(false)
+    var btSnap by mutableStateOf("")
+
+    fun btRestore(c: android.content.Context) {
+        btYear = (CalcParams.get(c, "qqqi.bt.year", "2025").toIntOrNull() ?: 2025).coerceIn(2024, 2100)
+        btMonth = (CalcParams.get(c, "qqqi.bt.month", "1").toIntOrNull() ?: 1).coerceIn(1, 12)
+        btInitialText = CalcParams.get(c, "qqqi.bt.initial", "0")
+    }
+    fun btReset() { btYear = 2025; btMonth = 1; btInitialText = "0" }
+    fun btValues() = mapOf(
+        "qqqi.bt.year" to btYear.toString(), "qqqi.bt.month" to btMonth.toString(), "qqqi.bt.initial" to btInitialText
+    )
+    fun btKey(shares: Long, payment: Long) = "$btYear-$btMonth-$btInitialText-$monthsText-$shares-$payment"
+
+    fun runBacktest(shares: Long, payment: Long, fallbackFx: Double) {
+        if (btLoading) return
+        val init = btInitialText.num()
+        val k = monthsText.toIntOrNull()
+        if (init == null || init < 0 || k == null || k !in 1..1200) {
+            btStatus = "請輸入有效的初始庫存金額（≥ 0）與貸款期數 K（1–1200）。"
+            return
+        }
+        val initial = java.math.BigDecimal.valueOf(init).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+        val key = btKey(shares, payment)
+        val y = btYear; val m = btMonth
+        btLoading = true
+        btStatus = "取得完整配息與歷史匯率中…"
+        scope.launch {
+            try {
+                val divJob = async(Dispatchers.IO) { runCatching { QqqiApi.fetchDividendHistory() } }
+                val fxJob = async(Dispatchers.IO) { runCatching { QqqiApi.fetchFxHistory() } }
+                val divs = divJob.await()
+                val fx = fxJob.await()
+                if (divs.isFailure) {
+                    btStatus = "配息資料取得失敗：${divs.exceptionOrNull()?.message ?: "未知錯誤"}。請檢查網路後再按一次。"
+                } else {
+                    val series = fx.getOrNull() ?: emptyList()
+                    btRows = QqqiBacktest.compute(y, m, k, initial, shares, payment, divs.getOrThrow(), QqqiBacktest.fxLookup(series, fallbackFx))
+                    btSnap = key
+                    btStatus = "已計算（共 ${btRows.size} 期）" +
+                        if (series.isEmpty()) "；歷史匯率取得失敗，全部使用目前匯率 ${QqqiCalc.plain(fallbackFx, 4)}" else ""
+                }
+            } finally {
+                btLoading = false
+            }
+        }
     }
 
     fun resetDefaults() {
@@ -153,6 +217,18 @@ private fun fmtSigned(v: Long) = if (v >= 0) "NT$ +" + fmtInt(v) else "-NT$ " + 
 private fun fmtAmount(v: Double): String =
     if (v == Math.floor(v)) String.format(Locale.US, "%,.0f", v) else String.format(Locale.US, "%,.2f", v)
 
+/** 點開選單挑選項目的按鈕。 */
+@Composable
+private fun PickButton(text: String, options: List<String>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(text) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, t -> DropdownMenuItem(text = { Text(t) }, onClick = { onPick(i); open = false }) }
+        }
+    }
+}
+
 /** 期數只接受整數。 */
 @Composable
 private fun OutlinedMonths(value: String, onChange: (String) -> Unit) {
@@ -169,7 +245,9 @@ private fun OutlinedMonths(value: String, onChange: (String) -> Unit) {
 @Composable
 fun QqqiTab() {
     val s = QqqiSession
-    s.restore(LocalContext.current)
+    val ctxQ = LocalContext.current
+    s.restore(ctxQ)
+    remember { s.btRestore(ctxQ); true }
     LaunchedEffect(Unit) { if (!s.loaded && !s.loading) s.refresh() }
 
     val a = s.amountText.num()
@@ -302,6 +380,56 @@ fun QqqiTab() {
                 Text("請輸入 0–100 之間的美國預扣稅率（O），才會計算 N 與稅後的 Q。", style = MaterialTheme.typography.bodySmall, color = badColor)
             }
             Text("M = F − L、Q = F − N − L。數值來自上方的股息試算與貸款估算；任一欄位顯示「—」代表該項的輸入尚未完整或無效。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        // ---------------------------------------------------------------- 回測（需按壓計算）
+        Collapsible(
+            "回測",
+            subtitle = if (s.btRows.isNotEmpty()) s.btRows.last().let { "期末庫存 ${fmtSigned(it.stockNt)}" } else "按「計算回測」產生",
+            key = "qqqi:backtest",
+            initiallyExpanded = false
+        ) {
+            val months = (1..12).toList()
+            val years = (2024..2035).toList()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("回測開始月", style = MaterialTheme.typography.bodyMedium)
+                PickButton("${s.btYear} 年", years.map { "$it 年" }) { s.btYear = years[it] }
+                PickButton("${s.btMonth} 月", months.map { "$it 月" }) { s.btMonth = months[it] }
+            }
+            NumField("初始庫存金額（NT）", s.btInitialText) { s.btInitialText = it }
+            Text("期數 = 貸款期數 K（目前 ${s.monthsText.ifBlank { "—" }} 期，含第一筆）；股數 C、每月繳款 L 取自上方試算。", style = MaterialTheme.typography.bodySmall)
+            ParamButtons(onReset = { s.btReset() }, values = { s.btValues() })
+            val btShares = r?.shares
+            val btPay = l
+            Button(
+                onClick = { if (btShares != null && btPay != null) s.runBacktest(btShares, btPay, h ?: QqqiApi.DEFAULT_FX) },
+                enabled = !s.btLoading && btShares != null && btPay != null,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (s.btLoading) "計算中…" else "計算回測") }
+            if (btShares == null || btPay == null) {
+                Text("需先有有效的試算結果（股數 C）與每月繳款 L。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            if (s.btLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (s.btStatus.isNotBlank()) Text(s.btStatus, style = MaterialTheme.typography.bodySmall)
+            if (s.btRows.isNotEmpty()) {
+                if (btShares != null && btPay != null && s.btSnap != s.btKey(btShares, btPay)) {
+                    Text("參數已變更，下方仍是舊結果，請重新按「計算回測」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                val widths = listOf(96.dp, 78.dp, 78.dp, 78.dp, 78.dp, 88.dp)
+                val heads = listOf("日期", "QQQI配息(NT)", "每月繳款(NT)", "預扣金額(NT)", "預扣退款(NT)", "庫存金額(NT)")
+                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                    Row { heads.forEachIndexed { i, t -> Text(t, Modifier.width(widths[i]), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) } }
+                    s.btRows.forEach { w ->
+                        val cells = if (w.first) listOf(w.label, "—", "—", "—", "—", fmtInt(w.stockNt))
+                        else listOf(w.label, fmtInt(w.dividendNt), fmtInt(w.paymentNt), fmtInt(w.withheldNt), fmtInt(w.refundNt), fmtInt(w.stockNt))
+                        Row { cells.forEachIndexed { i, t -> Text(t, Modifier.width(widths[i]), style = MaterialTheme.typography.bodySmall) } }
+                    }
+                }
+                Text(
+                    "第一筆不計算，只代入初始庫存。配息(NT)＝當月配息(USD)×當時匯率×C；預扣金額＝配息×0.7；預扣退款＝前一年度預扣金額總和（每年第一筆發放）；庫存＝配息−預扣金額−繳款＋預扣退款＋上一筆庫存。無實際配息的月份（標示「預估」）以前 6 期配息平均代入。",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         // ---------------------------------------------------------------- 配息明細

@@ -239,4 +239,44 @@ class QqqiTest {
         // 股息足以支應時為正數
         assertEquals(1_000L, QqqiCalc.monthlyBalanceAfterTax(10_000L, 3_000L, 6_000L))
     }
+
+    private fun d(date: String, amt: Double) = Div(DateUtil.parse(date)!!, amt)
+
+    @Test
+    fun backtestBasicAndEstimated() {
+        val divs = listOf(d("2025-01-10", 1.0), d("2025-02-10", 2.0), d("2025-03-10", 3.0))
+        val rows = QqqiBacktest.compute(2025, 1, 4, 1000, 10, 5, divs) { 30.0 }
+        assertEquals(4, rows.size)
+        assertTrue(rows[0].first); assertEquals(1000L, rows[0].stockNt)
+        assertEquals(600L, rows[1].dividendNt); assertEquals(420L, rows[1].withheldNt)
+        assertEquals(1000L + 600 - 420 - 5, rows[1].stockNt)
+        assertEquals(900L, rows[2].dividendNt); assertEquals(630L, rows[2].withheldNt)
+        assertEquals(1175L + 900 - 630 - 5, rows[2].stockNt)
+        // 4 月沒有資料：前 6 期（已計算者）平均 (600+900)/2 = 750
+        assertTrue(rows[3].estimated); assertEquals(750L, rows[3].dividendNt)
+        assertEquals(525L, rows[3].withheldNt)
+        assertEquals(1440L + 750 - 525 - 5, rows[3].stockNt)
+        assertEquals("2025-02-10", rows[1].label)
+    }
+
+    @Test
+    fun backtestRefundOncePerYear() {
+        val divs = listOf(d("2025-11-10", 1.0), d("2025-12-10", 1.0), d("2026-01-10", 1.0), d("2026-02-10", 1.0))
+        val rows = QqqiBacktest.compute(2025, 11, 4, 0, 10, 0, divs) { 100.0 }
+        // 每期配息 1000、預扣 700；第一筆(2025-11)不計算，2025 年預扣只有 12 月的 700
+        assertEquals(0L, rows[2].let { if (it.year == 2026 && it.month == 1) 0L else -1L })
+        assertEquals(700L, rows[2].refundNt)   // 2026-01 退還 2025 年總和
+        assertEquals(0L, rows[3].refundNt)
+        assertEquals(1000L - 700L, rows[1].stockNt)
+        assertEquals(300L + 1000 - 700 + 700, rows[2].stockNt)
+    }
+
+    @Test
+    fun fxLookupPicksLastOnOrBefore() {
+        val f = QqqiBacktest.fxLookup(listOf(10L to 30.0, 20L to 31.0, 30L to 32.0), 99.0)
+        assertEquals(30.0, f(5), 0.0); assertEquals(30.0, f(10), 0.0)
+        assertEquals(30.0, f(19), 0.0); assertEquals(31.0, f(20), 0.0)
+        assertEquals(32.0, f(Long.MAX_VALUE), 0.0)
+        assertEquals(99.0, QqqiBacktest.fxLookup(emptyList(), 99.0)(1), 0.0)
+    }
 }
