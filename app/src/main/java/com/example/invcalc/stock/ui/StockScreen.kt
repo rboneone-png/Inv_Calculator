@@ -1131,9 +1131,10 @@ private fun ZigZagResult(
     )
 }
 
-// ---------------------------------------------------------------- 12. 網格投資（3 年最高價為基準的 ZigZag）
+// ---------------------------------------------------------------- 12. 網格投資（3 年最高價為基準）
 
 private const val GRID_LOOKBACK_DAYS = 1095L // 3 年
+private const val GRID_MAX_LINES = 40
 
 @Composable
 private fun GridZigZagSection(bars: List<Bar>) {
@@ -1144,15 +1145,15 @@ private fun GridZigZagSection(bars: List<Bar>) {
 
     SectionCard("12. 網格投資（3 年最高價為基準）") {
         Text(
-            "以過往 3 年的最高股價為基準，固定價差 ＝ 基準價 × 反轉門檻 %；價格自高點回落或自低點反彈超過這個價差，" +
-                "才算一次反轉（網格）。分析範圍同為近 3 年。",
+            "以過往 3 年的最高股價為基準價，格寬 ＝ 基準價 × 漲跌門檻 %；格線位於格寬的整數倍價位。" +
+                "收盤價由下往上穿越格線標示紅點（上漲），由上往下穿越標示綠點（下跌）。",
             style = MaterialTheme.typography.bodySmall
         )
-        NumField("反轉門檻（%，以基準價計算，預設 5，範圍 0.1–50）", thText) { thText = it }
+        NumField("漲跌門檻（%，以基準價計算，預設 5，範圍 0.1–50）", thText) { thText = it }
         OutlinedButton(onClick = { thText = "5" }) { Text("還原預設值（5）") }
         SaveParamsButton { mapOf("gridzz.th" to thText) }
         if (!ok) {
-            Text("參數無效：反轉門檻需大於 0 且不超過 50。", color = MaterialTheme.colorScheme.error)
+            Text("參數無效：漲跌門檻需大於 0 且不超過 50。", color = MaterialTheme.colorScheme.error)
         } else {
             val window = remember(bars) {
                 val cutoff = bars.last().epochDay - GRID_LOOKBACK_DAYS
@@ -1163,22 +1164,66 @@ private fun GridZigZagSection(bars: List<Bar>) {
                 Text("資料不足：近 3 年至少需要 30 個交易日。")
             } else {
                 val base = baseBar.high
-                val delta = base * th!! / 100.0
+                val step = base * th!! / 100.0
                 val close = remember(window) { window.map { it.close } }
-                val pivots = remember(window, delta) { ZigZag.pivotsAbs(close, delta) }
-                val nx = remember(pivots, delta) { ZigZag.nextAbs(pivots, delta) }
+                val crosses = remember(close, step) { GridLevels.crossings(close, step) }
+                val n = close.size
+                val ups = crosses.filter { it.up }
+                val downs = crosses.filter { !it.up }
+                val k = GridLevels.cell(close.last(), step)
+                val upTrig = (k + 1) * step
+                val downTrig = k * step
                 Text(
                     "基準價：近 3 年最高價 ${f2(base)}（${DateUtil.format(baseBar.epochDay)}）\n" +
-                        "反轉價差：${f2(base)} × ${thText}% ＝ ${f2(delta)}（${window.size} 個交易日，" +
-                        "${DateUtil.format(window.first().epochDay)} ～ ${DateUtil.format(window.last().epochDay)}）",
+                        "格寬：${f2(base)} × ${thText}% ＝ ${f2(step)}（格線 = ${f2(step)} 的整數倍）\n" +
+                        "分析範圍：${DateUtil.format(window.first().epochDay)} ～ ${DateUtil.format(window.last().epochDay)}（$n 個交易日）\n" +
+                        "上漲穿越（紅點）${ups.size} 次、共 ${ups.sumOf { it.levels }} 格；" +
+                        "下跌穿越（綠點）${downs.size} 次、共 ${downs.sumOf { it.levels }} 格",
                     style = MaterialTheme.typography.bodyMedium
                 )
-                ZigZagResult(
-                    window, pivots, nx,
-                    ruleText = "價格自高點回落或自低點反彈超過 ${f2(delta)} 元（基準價的 ${thText}%）才算一次反轉",
-                    lowThresholdHint = "在目前價差 ${f2(delta)} 元下轉折不足（至少需要 3 個轉折點），請調低反轉門檻。",
-                    noteThreshold = "固定價差 ${f2(delta)} 元"
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("目前位置與明日觸發價", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "最新收盤 ${f2(close.last())} 位於第 $k 格（${f2(downTrig)} ～ ${f2(upTrig)}）",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text("• 明日收盤 ≥ ${f2(upTrig)} → 上漲穿越格線（紅點）", style = MaterialTheme.typography.bodyMedium)
+                        Text("• 明日收盤 < ${f2(downTrig)} → 下跌穿越格線（綠點）", style = MaterialTheme.typography.bodyMedium)
+                        Text("• 介於兩者之間：仍在同一格，沒有訊號。", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                val lo = close.minOrNull() ?: 0.0
+                val hi = close.maxOrNull() ?: 0.0
+                val lines = remember(lo, hi, step) { GridLevels.lines(lo, hi, step) }
+                val gridColor = Color(0x66757575)
+                val series = ArrayList<ChartSeries>()
+                series.add(ChartSeries("收盤價", cBlue, close, 1.4f))
+                if (lines.size <= GRID_MAX_LINES) {
+                    lines.forEachIndexed { i, lv ->
+                        series.add(ChartSeries("格線", gridColor, List(n) { lv }, 0.8f, inLegend = i == 0))
+                    }
+                }
+                series.add(ChartSeries("上漲穿越", cRed, GridLevels.points(n, crosses, true), dots = true))
+                series.add(ChartSeries("下跌穿越", cGreen, GridLevels.points(n, crosses, false), dots = true))
+                ZoomableLineChart(
+                    labels = window.map { DateUtil.format(it.epochDay) },
+                    series = series,
+                    initialVisible = minOf(n, 250)
                 )
+                if (lines.size > GRID_MAX_LINES) {
+                    Text("格線共 ${lines.size} 條，過密不繪製格線（紅綠點仍會標示）；調高漲跌門檻可顯示格線。", style = MaterialTheme.typography.bodySmall)
+                }
+                if (crosses.isNotEmpty()) {
+                    Text("最近的穿越紀錄", style = MaterialTheme.typography.labelLarge)
+                    crosses.takeLast(8).reversed().forEach { c ->
+                        Text(
+                            "${DateUtil.format(window[c.index].epochDay)}　${if (c.up) "🔴 上漲" else "🟢 下跌"}　" +
+                                "${c.levels} 格　格線 ${f2(c.levelPrice)}　收盤 ${f2(close[c.index])}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
             }
         }
     }

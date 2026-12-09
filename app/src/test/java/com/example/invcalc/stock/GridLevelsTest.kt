@@ -1,0 +1,46 @@
+package com.example.invcalc.stock
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GridLevelsTest {
+    @Test
+    fun crossingsUpAndDown() {
+        // 格寬 10：格線在 10、20、30…
+        val close = listOf(12.0, 18.0, 21.0, 35.0, 29.0, 19.0, 19.5)
+        val c = GridLevels.crossings(close, 10.0)
+        // 12→18 同一格；18→21 上穿 20；21→35 上穿 30（1 格）；35→29 下穿 30；29→19 下穿 20；19→19.5 無
+        assertEquals(listOf(2, 3, 4, 5), c.map { it.index })
+        assertEquals(listOf(true, true, false, false), c.map { it.up })
+        assertEquals(listOf(20.0, 30.0, 30.0, 20.0), c.map { it.levelPrice })
+        assertEquals(listOf(1, 1, 1, 1), c.map { it.levels })
+    }
+
+    @Test
+    fun multiLevelJump() {
+        val c = GridLevels.crossings(listOf(5.0, 45.0, 5.0), 10.0)
+        assertEquals(2, c.size)
+        assertEquals(4, c[0].levels); assertEquals(40.0, c[0].levelPrice, 1e-9)
+        assertEquals(false, c[1].up)
+        assertEquals(4, c[1].levels); assertEquals(10.0, c[1].levelPrice, 1e-9) // 最後穿越（最低）的是 10
+    }
+
+    @Test
+    fun linesAreIntegerMultiples() {
+        val l = GridLevels.lines(12.0, 47.0, 10.0)
+        assertEquals(listOf(20.0, 30.0, 40.0), l)
+        assertTrue(GridLevels.lines(5.0, 4.0, 10.0).isEmpty())
+        assertTrue(GridLevels.crossings(listOf(1.0, 2.0), 0.0).isEmpty())
+    }
+
+    @Test
+    fun cellMatchesNextDayTriggers() {
+        val step = 10.0
+        val k = GridLevels.cell(35.0, step) // 3
+        assertEquals(3L, k)
+        assertEquals(1, GridLevels.crossings(listOf(35.0, (k + 1) * step), step).size)       // ≥40 上穿
+        assertEquals(1, GridLevels.crossings(listOf(35.0, k * step - 0.01), step).size)       // <30 下穿
+        assertEquals(0, GridLevels.crossings(listOf(35.0, k * step), step).size)              // =30 仍在格內
+    }
+}
