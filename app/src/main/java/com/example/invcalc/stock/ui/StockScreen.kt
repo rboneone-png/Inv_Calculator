@@ -49,6 +49,7 @@ import com.example.invcalc.ScreenColumn
 import com.example.invcalc.num
 import com.example.invcalc.stock.Bar
 import com.example.invcalc.stock.DateUtil
+import com.example.invcalc.stock.GridLevels
 import com.example.invcalc.stock.Indicators
 import com.example.invcalc.stock.Period
 import com.example.invcalc.stock.Prophet
