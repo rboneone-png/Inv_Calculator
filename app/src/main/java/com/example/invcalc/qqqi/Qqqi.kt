@@ -215,18 +215,18 @@ object QqqiCalc {
  * QQQI 回測（所有金額四捨五入到整數）。
  *  第一筆不計算，只代入初始庫存；第二筆起：
  *   配息(NT) = 當月配息(USD) × 當時匯率 × 股數 C
- *   預扣金額 = 配息(NT) × 0.7
+ *   預扣金額 = 配息(NT) × 0.3
  *   預扣退款 = 前一年度預扣金額總和（每年第一筆發放一次）
  *   庫存 = 配息 − 預扣金額 − 每月繳款 + 預扣退款 + 上一筆庫存
  *  沒有實際配息的月份，配息以前 6 期（已計算者）的平均值代入。
  */
 object QqqiBacktest {
-    const val WITHHOLD_FACTOR = "0.7"
+    const val WITHHOLD_FACTOR = "0.3"
     const val AVG_PERIODS = 6
 
     class Row(
         val year: Int, val month: Int,
-        val label: String,        // 日期（實際配息日；無資料為「yyyy-MM（預估）」）
+        val label: String,        // 日期（實際配息日；無資料為「yyyy-MM」，estimated=true）
         val estimated: Boolean,
         val first: Boolean,       // 第一筆：不計算
         val dividendNt: Long, val paymentNt: Long, val withheldNt: Long, val refundNt: Long,
@@ -264,7 +264,7 @@ object QqqiBacktest {
             val y = Math.floorDiv(ym, 12); val m = Math.floorMod(ym, 12) + 1
             val actual = sorted.lastOrNull { val (dy, dm, _) = DateUtil.civil(it.epochDay); dy == y && dm == m }
             val label = if (actual != null) DateUtil.format(actual.epochDay)
-            else String.format(java.util.Locale.US, "%04d-%02d（預估）", y, m)
+            else String.format(java.util.Locale.US, "%04d-%02d", y, m)
             if (idx == 0) {
                 rows.add(Row(y, m, label, actual == null, true, 0, 0, 0, 0, initialNt))
                 continue
