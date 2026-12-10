@@ -2,6 +2,8 @@ package com.example.invcalc.qqqi.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -415,6 +417,20 @@ fun QqqiTab() {
                 if (btShares != null && btPay != null && s.btSnap != s.btKey(btShares, btPay)) {
                     Text("參數已變更，下方仍是舊結果，請重新按「計算回測」。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+                val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+                    if (uri != null) {
+                        s.btStatus = try {
+                            ctxQ.contentResolver.openOutputStream(uri)?.use { it.write(QqqiBacktest.toCsv(s.btRows).toByteArray(Charsets.UTF_8)) }
+                            "已下載回測結果（CSV，共 ${s.btRows.size} 筆）"
+                        } catch (e: Exception) {
+                            "下載失敗：${e.message ?: "無法寫入檔案"}"
+                        }
+                    }
+                }
+                OutlinedButton(onClick = {
+                    val first = s.btRows.first()
+                    saveLauncher.launch(String.format(Locale.US, "QQQI回測_%04d-%02d_%d期.csv", first.year, first.month, s.btRows.size))
+                }, modifier = Modifier.fillMaxWidth()) { Text("下載回測結果（CSV）") }
                 val widths = listOf(96.dp, 78.dp, 78.dp, 78.dp, 78.dp, 88.dp)
                 val heads = listOf("日期", "QQQI配息(NT)", "每月繳款(NT)", "預扣金額(NT)", "預扣退款(NT)", "庫存金額(NT)")
                 Column(Modifier.horizontalScroll(rememberScrollState())) {

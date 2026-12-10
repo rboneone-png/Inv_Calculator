@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.33",
+            listOf("QQQI 回測：新增「下載回測結果」，可存成 CSV 檔（Excel 可直接開啟）")
+        ),
+        Entry(
             "1.2.32",
             listOf("QQQI 回測：庫存金額為負數時以紅字顯示；新增庫存金額曲線圖（X 軸日期、Y 軸庫存金額，可手勢縮放平移）")
         ),

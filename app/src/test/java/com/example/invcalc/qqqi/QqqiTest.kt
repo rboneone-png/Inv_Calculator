@@ -271,6 +271,17 @@ class QqqiTest {
     }
 
     @Test
+    fun backtestCsv() {
+        val divs = listOf(d("2025-01-10", 1.0), d("2025-02-10", 2.0))
+        val rows = QqqiBacktest.compute(2025, 1, 3, 1000, 10, 5, divs) { 30.0 }
+        val lines = QqqiBacktest.toCsv(rows).trimEnd().split("\r\n")
+        assertEquals(4, lines.size)
+        assertEquals("2025-01-10,,,,,1000,初始庫存", lines[1])
+        assertEquals("2025-02-10,600,5,180,0,1415,", lines[2])
+        assertTrue(lines[3].startsWith("2025-03,") && lines[3].endsWith(",預估（前6期平均）"))
+    }
+
+    @Test
     fun fxLookupPicksLastOnOrBefore() {
         val f = QqqiBacktest.fxLookup(listOf(10L to 30.0, 20L to 31.0, 30L to 32.0), 99.0)
         assertEquals(30.0, f(5), 0.0); assertEquals(30.0, f(10), 0.0)
