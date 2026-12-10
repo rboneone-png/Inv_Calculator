@@ -248,6 +248,18 @@ object QqqiBacktest {
         }
     }
 
+    /** 匯出 CSV（開頭加 BOM，Excel 開啟中文不亂碼）。第一筆的計算欄位留空；備註欄標示預估月份。 */
+    fun toCsv(rows: List<Row>): String {
+        val sb = StringBuilder("\uFEFF")
+        sb.append("日期,QQQI配息(NT),每月繳款(NT),預扣金額(NT),預扣退款(NT),庫存金額(NT),備註\r\n")
+        rows.forEach { r ->
+            val note = if (r.first) "初始庫存" else if (r.estimated) "預估（前6期平均）" else ""
+            if (r.first) sb.append("${r.label},,,,,${r.stockNt},$note\r\n")
+            else sb.append("${r.label},${r.dividendNt},${r.paymentNt},${r.withheldNt},${r.refundNt},${r.stockNt},$note\r\n")
+        }
+        return sb.toString()
+    }
+
     private fun round(v: BigDecimal) = v.setScale(0, RoundingMode.HALF_UP).toLong()
 
     fun compute(
