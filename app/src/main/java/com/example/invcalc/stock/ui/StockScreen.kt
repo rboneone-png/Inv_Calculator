@@ -1097,8 +1097,8 @@ private fun ZigZagResult(
         series = listOf(
             ChartSeries("收盤價", cGray, close, 1.0f),
             ChartSeries("ZigZag", cBlue, ZigZag.line(n, pivots), 1.8f),
-            ChartSeries("高點", cRed, ZigZag.points(n, pivots, true), dots = true),
-            ChartSeries("低點", cGreen, ZigZag.points(n, pivots, false), dots = true)
+            ChartSeries("高點", cRed, ZigZag.points(n, pivots, true), dots = true, dotRadiusDp = 4.5f),
+            ChartSeries("低點", cGreen, ZigZag.points(n, pivots, false), dots = true, dotRadiusDp = 4.5f)
         ),
         state = view,
         showHint = false
@@ -1109,8 +1109,8 @@ private fun ZigZagResult(
         labels = labels,
         series = listOf(
             ChartSeries("落差 %", cBlue, ZigZag.step(n, legs) { it.pct }, 1.6f),
-            ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.pct }, dots = true),
-            ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.pct }, dots = true)
+            ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.pct }, dots = true, dotRadiusDp = 4.5f),
+            ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.pct }, dots = true, dotRadiusDp = 4.5f)
         ),
         chartHeight = 170.dp,
         state = view,
@@ -1122,8 +1122,8 @@ private fun ZigZagResult(
         labels = labels,
         series = listOf(
             ChartSeries("反轉天數", cOrange, ZigZag.step(n, legs) { it.days.toDouble() }, 1.6f),
-            ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.days.toDouble() }, dots = true),
-            ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.days.toDouble() }, dots = true)
+            ChartSeries("上升段終點", cRed, ZigZag.legPoints(n, legs, true) { it.days.toDouble() }, dots = true, dotRadiusDp = 4.5f),
+            ChartSeries("下降段終點", cGreen, ZigZag.legPoints(n, legs, false) { it.days.toDouble() }, dots = true, dotRadiusDp = 4.5f)
         ),
         chartHeight = 170.dp,
         state = view
@@ -1213,8 +1213,8 @@ private fun GridZigZagSection(bars: List<Bar>) {
                         series.add(ChartSeries("格線", gridColor, List(n) { lv }, 0.8f, inLegend = i == 0))
                     }
                 }
-                series.add(ChartSeries("上漲穿越", cRed, GridLevels.points(close, crosses, true), dots = true))
-                series.add(ChartSeries("下跌穿越", cGreen, GridLevels.points(close, crosses, false), dots = true))
+                series.add(ChartSeries("上漲穿越", cRed, GridLevels.points(close, crosses, true), dots = true, dotRadiusDp = 4.5f))
+                series.add(ChartSeries("下跌穿越", cGreen, GridLevels.points(close, crosses, false), dots = true, dotRadiusDp = 4.5f))
                 ZoomableLineChart(
                     labels = window.map { DateUtil.format(it.epochDay) },
                     series = series,
@@ -1257,8 +1257,8 @@ private fun RollingSection(bars: List<Bar>) {
                 labels = points.map { it.label },
                 series = listOf(
                     ChartSeries("區間振幅 %", cBlue, amp, 1.6f),
-                    ChartSeries("當月上漲", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true),
-                    ChartSeries("當月下跌", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true)
+                    ChartSeries("當月上漲", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f),
+                    ChartSeries("當月下跌", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f)
                 ),
                 initialVisible = minOf(points.size, 36)
             )
