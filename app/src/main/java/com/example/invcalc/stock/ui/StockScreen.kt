@@ -50,6 +50,7 @@ import com.example.invcalc.num
 import com.example.invcalc.stock.Bar
 import com.example.invcalc.stock.DateUtil
 import com.example.invcalc.stock.GridLevels
+import com.example.invcalc.stock.RollingRange
 import com.example.invcalc.stock.Indicators
 import com.example.invcalc.stock.Period
 import com.example.invcalc.stock.Prophet
@@ -456,6 +457,7 @@ private fun StockDetail(stock: Stock, onBack: () -> Unit) {
                 TrendLineSection(s.bars)
                 ZigZagSection(s.bars)
                 GridZigZagSection(s.bars)
+                RollingSection(s.bars)
                 Text("以上分析僅供參考，不構成投資建議。", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1230,6 +1232,75 @@ private fun GridZigZagSection(bars: List<Bar>) {
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 13. 滾動分析
+
+@Composable
+private fun RollingSection(bars: List<Bar>) {
+    SectionCard("13. 滾動分析（3 個月區間振幅）") {
+        Text(
+            "每個月都往前看 3 個月（含當月）找最高點與最低點，振幅 ＝ (最高 − 最低) ÷ 最低；" +
+                "曲線為每月滾動的區間振幅，點為當月漲跌（當月收盤 vs. 上月收盤）：上漲紅點、下跌綠點。最新一個月若尚未結束，以目前價格計算。",
+            style = MaterialTheme.typography.bodySmall
+        )
+        val points = remember(bars) { RollingRange.analyze(RollingRange.months(bars)) }
+        if (points.size < 4) {
+            Text("資料不足：至少需要約 6 個月的日線資料。")
+        } else {
+            val amp = points.map { it.ampPct }
+            ZoomableLineChart(
+                labels = points.map { it.label },
+                series = listOf(
+                    ChartSeries("區間振幅 %", cBlue, amp, 1.6f),
+                    ChartSeries("當月上漲", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true),
+                    ChartSeries("當月下跌", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true)
+                ),
+                initialVisible = minOf(points.size, 36)
+            )
+            Text("近 6 個月", style = MaterialTheme.typography.labelLarge)
+            points.takeLast(6).reversed().forEach { p ->
+                Text(
+                    "${p.label}　振幅 ${f2(p.ampPct)}%（${f2(p.low3)} ～ ${f2(p.high3)}）　" +
+                        (if (p.up) "🔴 上漲 +" else "🟢 下跌 ") + f2(p.changePct) + "%",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            val last = points.last()
+            val med = RollingRange.median(amp)
+            val stats = RollingRange.stats(points)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("下個月的紅綠燈", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "目前：本月收盤 ${f2(last.close)}，3 個月區間 ${f2(last.low3)} ～ ${f2(last.high3)}，" +
+                            "收盤位於區間 ${f2(last.position * 100)}% 的位置（${if (last.position >= 0.5) "上半" else "下半"}）；" +
+                            "振幅 ${f2(last.ampPct)}%（歷史中位數 ${f2(med)}，${if (last.ampPct >= med) "偏大" else "偏小"}）。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text("🔴 紅燈（下個月上漲）：月底收盤 > ${f2(last.close)}；收盤站上 ${f2(last.high3)}（突破 3 個月高點）為強勢紅燈。", style = MaterialTheme.typography.bodyMedium)
+                    Text("🟢 綠燈（下個月下跌）：月底收盤 < ${f2(last.close)}；收盤跌破 ${f2(last.low3)}（跌破 3 個月低點）為弱勢綠燈。", style = MaterialTheme.typography.bodyMedium)
+                    Text("歷史上，某月處於以下狀態時，下個月收紅（上漲）的比例：", style = MaterialTheme.typography.bodyMedium)
+                    stats.forEach { st ->
+                        val now = when (st.name) {
+                            "收盤位於區間上半" -> last.position >= 0.5
+                            "收盤位於區間下半" -> last.position < 0.5
+                            "振幅偏大（≥ 中位數）" -> last.ampPct >= med
+                            else -> last.ampPct < med
+                        }
+                        Text(
+                            (if (now) "▶ " else "• ") + "${st.name}：" +
+                                if (st.total == 0) "無樣本" else "${st.ups}／${st.total} 次（${f2(st.upRate)}%）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (now) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                    Text("▶ 為目前所處的狀態。統計為過去資料的次數比例，不代表未來。", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
