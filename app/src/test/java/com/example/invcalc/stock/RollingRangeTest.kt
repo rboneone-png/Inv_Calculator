@@ -38,7 +38,7 @@ class RollingRangeTest {
         // 2025-04：區間 02~04 最高 120、最低 80；收盤 95 > 90 → 上漲
         assertEquals(50.0, p[1].ampPct, 1e-9)
         assertTrue(p[1].up)
-        assertEquals(0.25, p[1].position, 1e-9)
+        assertEquals(0.375, p[1].position, 1e-9)
     }
 
     @Test
