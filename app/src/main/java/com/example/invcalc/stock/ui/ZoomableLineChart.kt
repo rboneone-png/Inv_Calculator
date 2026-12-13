@@ -70,6 +70,7 @@ class ChartSeries(
     val values: List<Double>, // 可含 NaN（該點不繪製）
     val strokeDp: Float = 1.6f,
     val dots: Boolean = false, // true 時以圓點繪製（散佈圖）
+    val dotRadiusDp: Float = 1.8f, // 圓點半徑
     val bars: Boolean = false, // true 時以柱狀繪製（從 0 軸起算，如 MACD 柱狀體、營收）
     val negColor: Color? = null, // 柱狀圖負值的顏色
     val inLegend: Boolean = true // false 時不列入圖例（例如大量格線）
@@ -284,7 +285,7 @@ private fun ChartBody(
                         return@forEach
                     }
                     if (sr.dots) {
-                        val r = 1.8.dp.toPx()
+                        val r = sr.dotRadiusDp.dp.toPx()
                         var di = i0
                         while (true) {
                             val v = sr.values[di]
