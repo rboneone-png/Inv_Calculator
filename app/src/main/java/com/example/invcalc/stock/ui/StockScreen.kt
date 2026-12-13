@@ -1245,7 +1245,8 @@ private fun RollingSection(bars: List<Bar>) {
     SectionCard("13. 滾動分析（3 個月區間振幅）") {
         Text(
             "每個月都往前看 3 個月（含當月）找最高點與最低點，振幅 ＝ (最高 − 最低) ÷ 最低；" +
-                "曲線為每月滾動的區間振幅，點為當月漲跌（當月收盤 vs. 上月收盤）：上漲紅點、下跌綠點。最新一個月若尚未結束，以目前價格計算。",
+                "曲線為每月滾動的區間振幅。紅綠判定看區間內高、低點出現的月份：先低後高＝紅（上漲）、先高後低＝綠（下跌）；" +
+                "高低點在同一個月時，比較第 3 個月高點與第 1 個月高點，≥ 紅、< 綠。最新一個月若尚未結束，以目前價格計算。",
             style = MaterialTheme.typography.bodySmall
         )
         val points = remember(bars) { RollingRange.analyze(RollingRange.months(bars)) }
@@ -1257,8 +1258,8 @@ private fun RollingSection(bars: List<Bar>) {
                 labels = points.map { it.label },
                 series = listOf(
                     ChartSeries("區間振幅 %", cBlue, amp, 1.6f),
-                    ChartSeries("當月上漲", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f),
-                    ChartSeries("當月下跌", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f)
+                    ChartSeries("紅（上漲）", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f),
+                    ChartSeries("綠（下跌）", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f)
                 ),
                 initialVisible = minOf(points.size, 36)
             )
@@ -1266,7 +1267,7 @@ private fun RollingSection(bars: List<Bar>) {
             points.takeLast(6).reversed().forEach { p ->
                 Text(
                     "${p.label}　振幅 ${f2(p.ampPct)}%（${f2(p.low3)} ～ ${f2(p.high3)}）　" +
-                        (if (p.up) "🔴 上漲 +" else "🟢 下跌 ") + f2(p.changePct) + "%",
+                        (if (p.up) "🔴 上漲　" else "🟢 下跌　") + p.reason,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -1283,9 +1284,21 @@ private fun RollingSection(bars: List<Bar>) {
                             "振幅 ${f2(last.ampPct)}%（歷史中位數 ${f2(med)}，${if (last.ampPct >= med) "偏大" else "偏小"}）。",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Text("🔴 紅燈（下個月上漲）：月底收盤 > ${f2(last.close)}；收盤站上 ${f2(last.high3)}（突破 3 個月高點）為強勢紅燈。", style = MaterialTheme.typography.bodyMedium)
-                    Text("🟢 綠燈（下個月下跌）：月底收盤 < ${f2(last.close)}；收盤跌破 ${f2(last.low3)}（跌破 3 個月低點）為弱勢綠燈。", style = MaterialTheme.typography.bodyMedium)
-                    Text("歷史上，某月處於以下狀態時，下個月收紅（上漲）的比例：", style = MaterialTheme.typography.bodyMedium)
+                    val nx = remember(bars) { RollingRange.next(RollingRange.months(bars)) }
+                    if (nx != null) {
+                        Text("下個月的視窗＝最近兩個月＋下個月；已知區間最高 ${f2(nx.knownHigh)}、最低 ${f2(nx.knownLow)}。", style = MaterialTheme.typography.bodyMedium)
+                        Text("🔴 紅燈：下個月最高價 > ${f2(nx.knownHigh)}（創區間新高，高點落在最晚的月份）。", style = MaterialTheme.typography.bodyMedium)
+                        Text("🟢 綠燈：下個月最高價 ≤ ${f2(nx.knownHigh)} 且最低價 < ${f2(nx.knownLow)}（創區間新低，低點落在最晚的月份）。", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "⚪ 都沒突破（最高價 ≤ ${f2(nx.knownHigh)}、最低價 ≥ ${f2(nx.knownLow)}）：" + when (nx.innerRed) {
+                                true -> "${nx.innerNote} → 🔴 紅燈"
+                                false -> "${nx.innerNote} → 🟢 綠燈"
+                                null -> "${nx.innerNote.substringBefore('，')}，下個月最高價 ≥ ${f2(nx.thresholdHigh)} → 🔴 紅燈，否則 🟢 綠燈"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Text("歷史上，某月處於以下狀態時，下個月判定為紅（上漲）的比例：", style = MaterialTheme.typography.bodyMedium)
                     stats.forEach { st ->
                         val now = when (st.name) {
                             "收盤位於區間上半" -> last.position >= 0.5
