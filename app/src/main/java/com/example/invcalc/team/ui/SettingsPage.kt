@@ -42,6 +42,10 @@ object VersionNotes {
 
     val entries = listOf(
         Entry(
+            "1.2.34",
+            listOf("股票分析新增 13「滾動分析」：每月滾動 3 個月區間的高低點與振幅曲線，紅點上漲／綠點下跌，列出近 6 個月結果，並分析下個月紅燈／綠燈條件與歷史比例")
+        ),
+        Entry(
             "1.2.33",
             listOf("QQQI 回測：新增「下載回測結果」，可存成 CSV 檔（Excel 可直接開啟）")
         ),
