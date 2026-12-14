@@ -1263,7 +1263,8 @@ private fun RollingSection(bars: List<Bar>) {
                     ChartSeries("紅（上漲）", cRed, points.map { if (it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f),
                     ChartSeries("綠（下跌）", cGreen, points.map { if (!it.up) it.ampPct else Double.NaN }, dots = true, dotRadiusDp = 4.5f)
                 ),
-                initialVisible = minOf(points.size, 36)
+                initialVisible = minOf(points.size, 36),
+                crosshair = true
             )
             Text("對應的 3 個月區間股價高點與低點（月份與上圖對齊，縮放同步）", style = MaterialTheme.typography.labelLarge)
             ZoomableLineChart(
@@ -1272,11 +1273,14 @@ private fun RollingSection(bars: List<Bar>) {
                 series = listOf(
                     ChartSeries("區間最高價", cRed, points.map { it.high3 }, 1.6f),
                     ChartSeries("區間最低價", cGreen, points.map { it.low3 }, 1.6f),
-                    ChartSeries("月收盤", cGray, points.map { it.close }, 1.2f)
+                    ChartSeries("月收盤", cGray, points.map { it.close }, 1.2f),
+                    ChartSeries("紅（上漲）", cRed, points.map { if (it.up) it.close else Double.NaN }, dots = true, dotRadiusDp = 4.5f),
+                    ChartSeries("綠（下跌）", cGreen, points.map { if (!it.up) it.close else Double.NaN }, dots = true, dotRadiusDp = 4.5f)
                 ),
                 band = points.map { it.high3 } to points.map { it.low3 },
                 bandName = "3 個月區間",
-                initialVisible = minOf(points.size, 36)
+                initialVisible = minOf(points.size, 36),
+                crosshair = true
             )
             Text("近 6 個月", style = MaterialTheme.typography.labelLarge)
             points.takeLast(6).reversed().forEach { p ->
