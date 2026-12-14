@@ -1282,6 +1282,19 @@ private fun RollingSection(bars: List<Bar>) {
                 initialVisible = minOf(points.size, 36),
                 crosshair = true
             )
+            Text("對應的 3 個月區間股價高點與低點（月份與上圖對齊，縮放同步）", style = MaterialTheme.typography.labelLarge)
+            ZoomableLineChart(
+                labels = points.map { it.label },
+                state = rView,
+                series = listOf(
+                    ChartSeries("區間最高價", cRed, points.map { it.high3 }, 1.6f),
+                    ChartSeries("區間最低價", cGreen, points.map { it.low3 }, 1.6f),
+                    ChartSeries("月收盤", cGray, points.map { it.close }, 1.2f)
+                ),
+                band = points.map { it.high3 } to points.map { it.low3 },
+                bandName = "3 個月區間",
+                initialVisible = minOf(points.size, 36)
+            )
             Text("近 6 個月", style = MaterialTheme.typography.labelLarge)
             points.takeLast(6).reversed().forEach { p ->
                 Text(
