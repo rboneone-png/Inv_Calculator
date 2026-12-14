@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,8 +54,10 @@ class ChartViewState(val n: Int, initialVisible: Int) {
     private val initial = min(n, initialVisible)
     var start by mutableFloatStateOf((n - initial).toFloat())
     var count by mutableFloatStateOf(initial.toFloat())
+    var cursor by androidx.compose.runtime.mutableStateOf<Int?>(null) // 移動軸線所在的資料點（共用此狀態的圖會同步）
 
     fun reset() {
+        cursor = null
         count = initial.toFloat()
         start = (n - initial).toFloat()
     }
@@ -92,12 +95,13 @@ fun ZoomableLineChart(
     initialVisible: Int = 150,
     state: ChartViewState? = null,
     showHint: Boolean = true,
-    candles: List<Candle>? = null // K 線（與 labels 等長）；紅漲綠跌
+    candles: List<Candle>? = null, // K 線（與 labels 等長）；紅漲綠跌
+    crosshair: Boolean = false // true：點一下或長按拖曳，顯示移動軸線與數值
 ) {
     if (labels.size < 2) {
         Text("資料不足，無法繪圖", style = MaterialTheme.typography.bodyMedium, modifier = modifier)
     } else {
-        ChartBody(labels, series, modifier, band, bandName, bandColor, chartHeight, initialVisible, state, showHint, candles)
+        ChartBody(labels, series, modifier, band, bandName, bandColor, chartHeight, initialVisible, state, showHint, candles, crosshair)
     }
 }
 
@@ -113,7 +117,8 @@ private fun ChartBody(
     initialVisible: Int,
     state: ChartViewState?,
     showHint: Boolean,
-    candles: List<Candle>?
+    candles: List<Candle>?,
+    crosshair: Boolean
 ) {
     val n = labels.size
     val own = remember(n, initialVisible) { ChartViewState(n, initialVisible) }
@@ -121,6 +126,16 @@ private fun ChartBody(
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val paint = remember { android.graphics.Paint().apply { isAntiAlias = true } }
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dragFlag = remember { BooleanArray(1) }
+    fun pickIndex(x: Float, widthPx: Int) {
+        with(density) {
+            val lp = 54.dp.toPx()
+            val pw = (widthPx - lp - 8.dp.toPx()).coerceAtLeast(1f)
+            vs.cursor = (((x - lp) / pw) * vs.count + vs.start - 0.5f).roundToInt().coerceIn(0, n - 1)
+        }
+    }
 
     Column(modifier) {
         Canvas(
@@ -128,7 +143,18 @@ private fun ChartBody(
                 .fillMaxWidth()
                 .height(chartHeight)
                 .pointerInput(n) {
-                    detectTapGestures(onDoubleTap = { vs.reset() })
+                    detectTapGestures(
+                        onDoubleTap = { vs.reset() },
+                        onTap = if (crosshair) { pos -> pickIndex(pos.x, size.width) } else null
+                    )
+                }
+                .pointerInput(n, crosshair) {
+                    if (crosshair) detectDragGesturesAfterLongPress(
+                        onDragStart = { pos -> dragFlag[0] = true; pickIndex(pos.x, size.width) },
+                        onDrag = { change, _ -> change.consume(); pickIndex(change.position.x, size.width) },
+                        onDragEnd = { dragFlag[0] = false },
+                        onDragCancel = { dragFlag[0] = false }
+                    )
                 }
                 .pointerInput(n) {
                     awaitEachGesture {
@@ -140,7 +166,7 @@ private fun ChartBody(
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
                             val w = size.width.toFloat().coerceAtLeast(1f)
-                            if (multi || (zoomed && abs(pan.x) > abs(pan.y))) {
+                            if (!dragFlag[0] && (multi || (zoomed && abs(pan.x) > abs(pan.y)))) {
                                 if (multi && zoom != 1f) {
                                     val minCount = min(10, max(2, n / 2)).toFloat() // 資料點少（如年度營收）也能放大到 2 點
                                     val newCount = (vs.count / zoom).coerceIn(minCount, n.toFloat())
@@ -312,6 +338,46 @@ private fun ChartBody(
                     )
                 }
             }
+
+            // 移動軸線與數值
+            if (crosshair) vs.cursor?.let { ci0 ->
+                val ci = ci0.coerceIn(0, n - 1)
+                if (ci in i0..i1) {
+                    val cx = xOf(ci)
+                    drawLine(textColor, Offset(cx, topPad), Offset(cx, topPad + plotH), strokeWidth = 1.5f)
+                    val rows = ArrayList<Triple<String, Color?, Pair<Double, Boolean>?>>()
+                    rows.add(Triple(labels[ci], null, null))
+                    series.forEach { sr ->
+                        if (sr.inLegend && !sr.bars) {
+                            val v = sr.values[ci]
+                            if (v.isFinite()) {
+                                rows.add(Triple("${sr.name}：" + String.format(Locale.US, "%,.2f", v), sr.color, v to true))
+                                clipRect(leftPad, topPad, leftPad + plotW, topPad + plotH) {
+                                    drawCircle(sr.color, 4.dp.toPx(), Offset(cx, yOf(v)))
+                                }
+                            }
+                        } else if (sr.inLegend && sr.bars) {
+                            val v = sr.values[ci]
+                            if (v.isFinite()) rows.add(Triple("${sr.name}：" + String.format(Locale.US, "%,.2f", v), sr.color, null))
+                        }
+                    }
+                    paint.textSize = 11.dp.toPx()
+                    paint.textAlign = android.graphics.Paint.Align.LEFT
+                    val lineH = 15.dp.toPx()
+                    val padB = 6.dp.toPx()
+                    val boxW = rows.maxOf { paint.measureText(it.first) } + padB * 2
+                    val boxH = lineH * rows.size + padB
+                    val bx = if (cx > leftPad + plotW / 2) cx - 8.dp.toPx() - boxW else cx + 8.dp.toPx()
+                    val by = topPad + 4.dp.toPx()
+                    drawRect(surfaceColor.copy(alpha = 0.92f), Offset(bx, by), Size(boxW, boxH))
+                    drawRect(gridColor, Offset(bx, by), Size(boxW, boxH), style = Stroke(width = 1f))
+                    rows.forEachIndexed { k, r ->
+                        paint.color = (r.second ?: textColor).toArgb()
+                        nc.drawText(r.first, bx + padB, by + lineH * (k + 1) - 2.dp.toPx(), paint)
+                    }
+                    paint.color = textColor.toArgb()
+                }
+            }
         }
         // 圖例
         Row(
@@ -336,7 +402,8 @@ private fun ChartBody(
         }
         if (showHint) {
             Text(
-                if (candles != null) "紅漲綠跌；雙指縮放、放大後左右拖曳、雙擊還原" else "雙指縮放、放大後左右拖曳、雙擊還原",
+                (if (candles != null) "紅漲綠跌；雙指縮放、放大後左右拖曳、雙擊還原" else "雙指縮放、放大後左右拖曳、雙擊還原") +
+                    (if (crosshair) "；點一下或長按拖曳可移動軸線看數值" else ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = textColor
             )
