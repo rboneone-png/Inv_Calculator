@@ -37,8 +37,9 @@ import java.util.Locale
 private fun fmt(v: Long) = String.format(Locale.US, "%,d", v)
 private const val HORIZON = 30
 private val schemeColors = mapOf(
-    "方案A" to Color(0xFF1E88E5), "方案B" to Color(0xFFFB8C00),
-    "方案C" to Color(0xFF43A047), "方案D" to Color(0xFFE53935)
+    "A" to Color(0xFF1E88E5), "B" to Color(0xFFFB8C00),
+    "C" to Color(0xFF43A047), "D" to Color(0xFFE53935),
+    "E" to Color(0xFF8E24AA), "F" to Color(0xFF00ACC1), "G" to Color(0xFF6D4C41)
 )
 
 /** 左右並排的兩個結果（左：一次領、右：月領）。 */
@@ -68,6 +69,7 @@ fun PensionTab() {
     var yearsText by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.years", "30")) }
     var self by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.self", "0") == "1") }
     var selfRate by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.selfRate", "6")) }
+    var rateText by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.rate", "10")) }
     var manual by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.totalManual", "0") == "1") }
     var totalText by rememberSaveable { mutableStateOf(CalcParams.get(ctx, "pension.total", "")) }
 
@@ -101,18 +103,19 @@ fun PensionTab() {
         else Text("自提率：0%", style = MaterialTheme.typography.bodyMedium)
         NumField("勞退金總額（元，預設依公式帶入，可修改）", shownTotal) { manual = true; totalText = it }
         OutlinedButton(onClick = { manual = false; totalText = "" }) { Text("以公式重算總額") }
+        NumField("年化報酬率（%，比較分析的投資方案用，預設 10）", rateText) { rateText = it }
         Text(
             "初始值 ＝ 投保薪資 ×（雇主 6% ＋ 自提率）逐月提繳，以年化成長率 1.14373% 滾存 投保年資 × 12 個月，四捨五入到整數。",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         ParamButtons(
             onReset = {
-                salary = "45800"; ageText = "60"; yearsText = "30"; self = false; selfRate = "6"; manual = false; totalText = ""
+                salary = "45800"; ageText = "60"; yearsText = "30"; self = false; selfRate = "6"; rateText = "10"; manual = false; totalText = ""
             },
             values = {
                 mapOf(
                     "pension.salary" to salary, "pension.age" to ageText, "pension.years" to yearsText,
-                    "pension.self" to (if (self) "1" else "0"), "pension.selfRate" to selfRate,
+                    "pension.self" to (if (self) "1" else "0"), "pension.selfRate" to selfRate, "pension.rate" to rateText,
                     "pension.totalManual" to (if (manual) "1" else "0"), "pension.total" to (if (manual) totalText else "")
                 )
             }
@@ -173,9 +176,11 @@ fun PensionTab() {
         if (total == null) {
             Text("勞退金總額無效，無法比較。", color = MaterialTheme.colorScheme.error)
         } else {
-            val schemes = remember(lump, monthly, total, pMonthly, life) {
-                PensionCalc.compare(lump, monthly, total, pMonthly, life, HORIZON)
+            val ratePct = rateText.num()?.takeIf { it in 0.0..100.0 }
+            val schemes = remember(lump, monthly, total, pMonthly, life, ratePct) {
+                PensionCalc.compare(lump, monthly, total, pMonthly, life, HORIZON, ratePct)
             }
+            if (ratePct == null) Text("年化報酬率需介於 0–100%，投資方案（E、F、G）暫不顯示。", color = MaterialTheme.colorScheme.error)
             val labels = remember { (0..HORIZON).map { "第 $it 年" } }
             val view = rememberChartViewState(labels.size, labels.size)
             ZoomableLineChart(
@@ -187,16 +192,16 @@ fun PensionTab() {
             )
             schemes.forEach { sc ->
                 Text(
-                    "${sc.name}：${sc.description}　第 $HORIZON 年 NT$ ${fmt(Math.round(sc.values.last()))}",
+                    "${sc.name}　${sc.description}　第 $HORIZON 年 NT$ ${fmt(Math.round(sc.values.last()))}",
                     style = MaterialTheme.typography.bodySmall,
                     color = schemeColors[sc.name] ?: Color.Unspecified
                 )
             }
-            if (schemes.size < 4) {
+            if (schemes.none { it.name == "D" }) {
                 Text("沒有月領的選項不列入比較（勞保月領需年資 ≥ 15 年且年齡 ≥ 60；勞退月領需年齡 60–70）。", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "X 軸：退休後的年數；Y 軸：累計金額（NT）。方案 B、D 的勞退月領累計到平均餘命為止；方案 C、D 的勞保月領每年累加。",
+                "X 軸：退休後的年數；Y 軸：累計金額（NT）。方案 B、D、F 的勞退月領累計到平均餘命為止；方案 C、D、G 的勞保月領每年累加；E、F、G 的一次領金額以年化報酬率（${rateText}%）逐年複利滾存。",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

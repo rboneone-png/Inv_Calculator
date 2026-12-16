@@ -100,22 +100,39 @@ object PensionCalc {
      *  B 勞保一次領＋勞退月領：一次領 ＋ 勞退月領×12 逐年累加，累積年數達平均餘命後不再累加
      *  C 勞保月領＋勞退一次領：勞退一次領 ＋ 勞保月領×12 逐年累加
      *  D 勞保月領＋勞退月領：勞保月領×12 逐年累加（不設上限）＋ 勞退月領×12 逐年累加（達平均餘命停止）
+ *  E A 方案投資：(勞保一次領＋勞退一次領) × (1＋年化報酬率)^年數
+ *  F B 方案投資：勞保一次領 × (1＋年化報酬率)^年數 ＋ 勞退月領×12 逐年累加（達平均餘命停止）
+ *  G C 方案投資：勞保月領×12 逐年累加 ＋ 勞退一次領 × (1＋年化報酬率)^年數
      * 沒有月領（年資不足、年齡不適用）的方案不列出。
      */
     fun compare(
-        laborLump: Long, laborMonthly: Long?, pensionLump: Long, pensionMonthly: Long?, life: Int?, horizon: Int = 30
+        laborLump: Long, laborMonthly: Long?, pensionLump: Long, pensionMonthly: Long?, life: Int?, horizon: Int = 30,
+        returnPct: Double? = null
     ): List<Scheme> {
         val out = ArrayList<Scheme>()
         val ts = 0..horizon
-        out.add(Scheme("方案A", "勞保一次領＋勞退一次領", ts.map { (laborLump + pensionLump).toDouble() }))
+        out.add(Scheme("A", "勞保一次領＋勞退一次領", ts.map { (laborLump + pensionLump).toDouble() }))
         if (pensionMonthly != null && life != null) {
-            out.add(Scheme("方案B", "勞保一次領＋勞退月領", ts.map { (laborLump + pensionMonthly * 12L * min(it, life)).toDouble() }))
+            out.add(Scheme("B", "勞保一次領＋勞退月領", ts.map { (laborLump + pensionMonthly * 12L * min(it, life)).toDouble() }))
         }
         if (laborMonthly != null) {
-            out.add(Scheme("方案C", "勞保月領＋勞退一次領", ts.map { (pensionLump + laborMonthly * 12L * it).toDouble() }))
+            out.add(Scheme("C", "勞保月領＋勞退一次領", ts.map { (pensionLump + laborMonthly * 12L * it).toDouble() }))
         }
         if (laborMonthly != null && pensionMonthly != null && life != null) {
-            out.add(Scheme("方案D", "勞保月領＋勞退月領", ts.map { (laborMonthly * 12L * it + pensionMonthly * 12L * min(it, life)).toDouble() }))
+            out.add(Scheme("D", "勞保月領＋勞退月領", ts.map { (laborMonthly * 12L * it + pensionMonthly * 12L * min(it, life)).toDouble() }))
+        }
+        if (returnPct != null) {
+            val g = 1.0 + returnPct / 100.0
+            fun grow(v: Long, t: Int) = v * g.pow(t)
+            out.add(Scheme("E", "A 方案投資（一次領金額以年化報酬率滾存）", ts.map { grow(laborLump + pensionLump, it) }))
+            if (pensionMonthly != null && life != null) {
+                out.add(Scheme("F", "B 方案投資（勞保一次領以年化報酬率滾存＋勞退月領逐年累加）",
+                    ts.map { grow(laborLump, it) + pensionMonthly * 12.0 * min(it, life) }))
+            }
+            if (laborMonthly != null) {
+                out.add(Scheme("G", "C 方案投資（勞保月領逐年累加＋勞退一次領以年化報酬率滾存）",
+                    ts.map { laborMonthly * 12.0 * it + grow(pensionLump, it) }))
+            }
         }
         return out
     }

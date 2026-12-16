@@ -98,6 +98,22 @@ class PensionTest {
         assertEquals(100.0 * 12 * 30 + 50 * 12 * 20, s[3].values[30], 0.0) // D
         // 沒有月領時只剩方案 A
         assertEquals(1, PensionCalc.compare(1000L, null, 5000L, null, null).size)
-        assertNotNull(PensionCalc.compare(1000L, 100L, 5000L, null, null).firstOrNull { it.name == "方案C" })
+        assertNotNull(PensionCalc.compare(1000L, 100L, 5000L, null, null).firstOrNull { it.name == "C" })
+    }
+
+    @Test
+    fun compareInvestmentSchemes() {
+        val s = PensionCalc.compare(1000L, 100L, 5000L, 50L, 20, 30, 10.0)
+        assertEquals(7, s.size)
+        val e = s.first { it.name == "E" }; val f = s.first { it.name == "F" }; val g = s.first { it.name == "G" }
+        assertEquals(6000.0, e.values[0], 1e-9)
+        assertEquals(6000.0 * 1.1, e.values[1], 1e-6)
+        assertEquals(6000.0 * Math.pow(1.1, 30.0), e.values[30], 1e-3)
+        assertEquals(1000.0 * Math.pow(1.1, 5.0) + 50 * 12 * 5, f.values[5], 1e-6)
+        assertEquals(1000.0 * Math.pow(1.1, 30.0) + 50 * 12 * 20, f.values[30], 1e-3)  // 達餘命後不再累加
+        assertEquals(100.0 * 12 * 3 + 5000.0 * Math.pow(1.1, 3.0), g.values[3], 1e-6)
+        // 未輸入報酬率時不產生投資方案；沒有月領時只剩 E
+        assertEquals(4, PensionCalc.compare(1000L, 100L, 5000L, 50L, 20, 30).size)
+        assertEquals(listOf("A", "E"), PensionCalc.compare(1000L, null, 5000L, null, null, 30, 10.0).map { it.name })
     }
 }
