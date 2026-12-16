@@ -1144,6 +1144,8 @@ private fun GridZigZagSection(bars: List<Bar>) {
     val ctx = LocalContext.current
     var thText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "gridzz.th", "5")) }
     var bufText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "gridzz.buf", "20")) }
+    var recText by rememberSaveable { mutableStateOf(StockParams.get(ctx, "gridzz.rec", "10")) }
+    val recN = (recText.toIntOrNull() ?: 10).coerceIn(1, 200)
     val th = thText.num()
     val bufPct = bufText.num()
     val ok = th != null && th > 0.0 && th <= 50.0 && bufPct != null && bufPct >= 0.0 && bufPct <= 90.0
@@ -1157,8 +1159,9 @@ private fun GridZigZagSection(bars: List<Bar>) {
         )
         NumField("漲跌門檻（%，以基準價計算，預設 5，範圍 0.1–50）", thText) { thText = it }
         NumField("緩衝（% 格寬，價格多走這一段才算訊號，預設 20，範圍 0–90）", bufText) { bufText = it }
-        OutlinedButton(onClick = { thText = "5"; bufText = "20" }) { Text("還原預設值（5、20）") }
-        SaveParamsButton { mapOf("gridzz.th" to thText, "gridzz.buf" to bufText) }
+        NumField("最近穿越紀錄顯示筆數（預設 10，範圍 1–200）", recText) { recText = it.filter(Char::isDigit) }
+        OutlinedButton(onClick = { thText = "5"; bufText = "20"; recText = "10" }) { Text("還原預設值（5、20、10）") }
+        SaveParamsButton { mapOf("gridzz.th" to thText, "gridzz.buf" to bufText, "gridzz.rec" to recText) }
         if (!ok) {
             Text("參數無效：漲跌門檻需大於 0 且不超過 50，緩衝需介於 0 到 90。", color = MaterialTheme.colorScheme.error)
         } else {
@@ -1224,8 +1227,8 @@ private fun GridZigZagSection(bars: List<Bar>) {
                     Text("格線共 ${lines.size} 條，過密不繪製格線（紅綠點仍會標示）；調高漲跌門檻可顯示格線。", style = MaterialTheme.typography.bodySmall)
                 }
                 if (crosses.isNotEmpty()) {
-                    Text("最近的穿越紀錄", style = MaterialTheme.typography.labelLarge)
-                    crosses.takeLast(8).reversed().forEach { c ->
+                    Text("最近的穿越紀錄（最近 ${minOf(recN, crosses.size)} 筆）", style = MaterialTheme.typography.labelLarge)
+                    crosses.takeLast(recN).reversed().forEach { c ->
                         Text(
                             "${DateUtil.format(window[c.index].epochDay)}　${if (c.up) "🔴 上漲" else "🟢 下跌"}　" +
                                 "${c.levels} 格　格線 ${f2(c.levelPrice)}　收盤 ${f2(close[c.index])}",
