@@ -33,23 +33,34 @@ object PensionCalc {
         return r0(c.multiply(pow.subtract(BigDecimal.ONE), mc).divide(r, mc))
     }
 
-    /** 勞保年金一次領：A 式＝投保薪資 × 年資 × 0.775% ＋ 3000；B 式＝投保薪資 × 1.55% × 年資；取高者。 */
-    fun laborLumpSum(insuredSalary: Double, years: Double): Long {
-        val s = BigDecimal.valueOf(insuredSalary); val y = BigDecimal.valueOf(years)
-        val a = s.multiply(y).multiply(BigDecimal("0.00775")).add(BigDecimal(3000))
-        val b = s.multiply(y).multiply(BigDecimal("0.0155"))
-        return r0(a.max(b))
+    /**
+     * 勞保年金一次領＝投保薪資 × 投保總年資。
+     * 投保總年資＝(投保年資 − 15) × 2 ＋ 15（15 年以內以實際年資計）；
+     * 退休年齡未滿 60 歲上限 45 年，滿 60 歲上限 50 年。
+     */
+    fun totalInsuredYears(years: Double, retireAge: Int): Double {
+        val total = if (years <= 15.0) years else (years - 15.0) * 2 + 15.0
+        val cap = if (retireAge < 60) 45.0 else 50.0
+        return minOf(total, cap)
     }
 
+    fun laborLumpSum(insuredSalary: Double, years: Double, retireAge: Int): Long =
+        r0(BigDecimal.valueOf(insuredSalary).multiply(BigDecimal.valueOf(totalInsuredYears(years, retireAge))))
+
     /**
-     * 勞保年金月領＝投保薪資 × 1.55% × 年資 × (1 − (65 − 退休年齡) × 0.04)；退休年齡 ≥ 65 以 65 計。
-     * 年資未滿 15 年或退休年齡未滿 60 歲不適用（回傳 null）。
+     * 勞保年金月領（f ＝ 1 − (65 − 退休年齡) × 0.04；退休年齡 ≥ 65 以 65 計）：
+     *  A 式＝投保薪資 × 年資 × f × 0.775% ＋ 3000
+     *  B 式＝投保薪資 × 1.55% × 年資 × f
+     * 取高者，小數點第 1 位四捨五入。年資未滿 15 年或退休年齡未滿 60 歲不適用（回傳 null）。
      */
     fun laborMonthly(insuredSalary: Double, years: Double, retireAge: Int): Long? {
         if (years < 15.0 || retireAge < 60) return null
         val age = if (retireAge >= 65) 65 else retireAge
-        val factor = BigDecimal.ONE.subtract(BigDecimal((65 - age) * 4).divide(BigDecimal(100)))
-        return r0(BigDecimal.valueOf(insuredSalary).multiply(BigDecimal("0.0155")).multiply(BigDecimal.valueOf(years)).multiply(factor))
+        val f = BigDecimal.ONE.subtract(BigDecimal((65 - age) * 4).divide(BigDecimal(100)))
+        val base = BigDecimal.valueOf(insuredSalary).multiply(BigDecimal.valueOf(years)).multiply(f)
+        val a = base.multiply(BigDecimal("0.00775")).add(BigDecimal(3000))
+        val b = base.multiply(BigDecimal("0.0155"))
+        return r0(a.max(b))
     }
 
     /** 月領超過一次領需幾年＝一次領 ÷ 12 ÷ 月領，小數點第 2 位四捨五入。 */
