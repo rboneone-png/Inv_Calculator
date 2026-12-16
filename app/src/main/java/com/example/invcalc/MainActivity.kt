@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.invcalc.stock.ui.StockTab
+import com.example.invcalc.pension.ui.PensionTab
 import com.example.invcalc.qqqi.ui.QqqiTab
 import com.example.invcalc.team.ui.TeamPrefs
 import com.example.invcalc.team.ui.TeamTab
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val tabs = listOf("複利", "定期定額", "報酬率", "貸款", "網格", "股票分析", "AI 分析團隊", "QQQI")
+private val tabs = listOf("複利", "定期定額", "報酬率", "貸款", "網格", "股票分析", "AI 分析團隊", "QQQI", "勞退")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -114,7 +115,8 @@ fun App() {
                 4 -> GridScreen()
                 5 -> StockTab()
                 6 -> TeamTab()
-                else -> QqqiTab()
+                7 -> QqqiTab()
+                else -> PensionTab()
             }
         }
     }
