@@ -14,19 +14,28 @@ class PensionTest {
     }
 
     @Test
-    fun laborLumpPicksHigherOfAB() {
-        // 10,000 × 20 年：A = 1,550 + 3,000 = 4,550；B = 3,100 → 取 A
-        assertEquals(4550L, PensionCalc.laborLumpSum(10000.0, 20.0))
-        // 45,800 × 30 年：A = 10,648.5 + 3,000；B = 21,297 → 取 B
-        assertEquals(21297L, PensionCalc.laborLumpSum(45800.0, 30.0))
+    fun laborLumpSumUsesTotalYears() {
+        // 30 年 → (30−15)×2+15 = 45；45,800 × 45 = 2,061,000
+        assertEquals(45.0, PensionCalc.totalInsuredYears(30.0, 60), 0.0)
+        assertEquals(2_061_000L, PensionCalc.laborLumpSum(45800.0, 30.0, 60))
+        // 35 年 → 55：未滿 60 歲上限 45、滿 60 歲上限 50
+        assertEquals(45.0, PensionCalc.totalInsuredYears(35.0, 59), 0.0)
+        assertEquals(50.0, PensionCalc.totalInsuredYears(35.0, 60), 0.0)
+        assertEquals(50.0, PensionCalc.totalInsuredYears(35.0, 65), 0.0)
+        // 15 年以內以實際年資計
+        assertEquals(10.0, PensionCalc.totalInsuredYears(10.0, 60), 0.0)
+        assertEquals(10_000L * 10, PensionCalc.laborLumpSum(10000.0, 10.0, 60))
     }
 
     @Test
     fun laborMonthlyRules() {
-        assertEquals(17038L, PensionCalc.laborMonthly(45800.0, 30.0, 60))   // 21,297 × 0.8 = 17,037.6
+        // 45,800 × 30 年，60 歲 f = 0.8：A = 11,518.8；B = 21,297×0.8 = 17,037.6 → 取 B
+        assertEquals(17038L, PensionCalc.laborMonthly(45800.0, 30.0, 60))
         assertEquals(21297L, PensionCalc.laborMonthly(45800.0, 30.0, 65))
         assertEquals(21297L, PensionCalc.laborMonthly(45800.0, 30.0, 70))   // ≥65 以 65 計
-        assertEquals(19593L, PensionCalc.laborMonthly(45800.0, 30.0, 63))   // 21,297 × 0.92 = 19,593.24
+        assertEquals(19593L, PensionCalc.laborMonthly(45800.0, 30.0, 63))   // 21,297 × 0.92
+        // 低薪短年資時 A 式較高：10,000 × 15 年、65 歲：A = 1,162.5+3,000 = 4,162.5；B = 2,325 → 4,163
+        assertEquals(4163L, PensionCalc.laborMonthly(10000.0, 15.0, 65))
     }
 
     @Test
@@ -37,7 +46,7 @@ class PensionTest {
 
     @Test
     fun breakeven() {
-        assertEquals(0.10, PensionCalc.breakevenYears(21297L, 17038L)!!, 1e-9)
+        assertEquals(10.08, PensionCalc.breakevenYears(2_061_000L, 17038L)!!, 1e-9)
         assertEquals(2.0, PensionCalc.breakevenYears(24000L, 1000L)!!, 1e-9)
         assertNull(PensionCalc.breakevenYears(100L, 0L))
     }

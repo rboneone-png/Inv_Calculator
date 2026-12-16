@@ -124,7 +124,7 @@ fun PensionTab() {
         }
 
         // ---------------------------------------------------------------- 勞保年金
-        val lump = PensionCalc.laborLumpSum(insured, years)
+        val lump = PensionCalc.laborLumpSum(insured, years, age)
         val monthly = PensionCalc.laborMonthly(insured, years, age)
         Text("勞保年金", style = MaterialTheme.typography.titleMedium)
         TwoCol(
@@ -141,7 +141,8 @@ fun PensionTab() {
             Text("月領超過一次領需 ${be?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} 年（一次領 ÷ 12 ÷ 月領）", style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            "一次領：A 式＝投保薪資×年資×0.775%＋3,000、B 式＝投保薪資×1.55%×年資，取高者。月領＝投保薪資×1.55%×年資×(1−(65−退休年齡)×4%)，退休年齡 ≥ 65 以 65 計。",
+            "一次領＝投保薪資×投保總年資；投保總年資＝(年資−15)×2＋15，退休年齡未滿 60 歲最多 45、滿 60 歲最多 50（目前 ${String.format(Locale.US, "%.1f", PensionCalc.totalInsuredYears(years, age))}）。" +
+                "月領：A 式＝投保薪資×年資×(1−(65−退休年齡)×4%)×0.775%＋3,000、B 式＝投保薪資×1.55%×年資×(1−(65−退休年齡)×4%)，取高者；退休年齡 ≥ 65 以 65 計。",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
